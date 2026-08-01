@@ -5,7 +5,13 @@ import axios from "axios";
 import { toast } from "sonner";
 import { type Booking, type Car } from "@/lib/types";
 import { ImageDropzone } from "@/components/admin/ImageDropzone";
-import { useRouter } from "@/navigation"; 
+import { useRouter } from "@/navigation";
+import {
+  BODY_OPTIONS,
+  FUEL_OPTIONS,
+  GEARBOX_OPTIONS,
+  getLocalizedFieldValue,
+} from "@/lib/carFields";
 
 type BookingStatus = "pending" | "confirmed" | "cancelled";
 
@@ -13,6 +19,30 @@ const statusClasses: Record<BookingStatus, string> = {
   pending: "border-[#FF7A00]/30 bg-[#FF7A00]/10 text-[#FFB36B]",
   confirmed: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
   cancelled: "border-rose-500/30 bg-rose-500/10 text-rose-400",
+};
+
+const addonLabels: Record<string, string> = {
+  "addons.fullInsurance": "Полная страховка",
+  "addons.additionalDriver": "Дополнительный водитель",
+  "addons.childSeat": "Детское кресло",
+};
+
+const emptyCarForm = {
+  brand: "",
+  model: "",
+  year: "",
+  priceAMD: "",
+  priceUSD: "",
+  priceRUB: "",
+  fuel: "",
+  gearbox: "",
+  body: "",
+  color: { ru: "", en: "" },
+  engine: "",
+  horsePower: "",
+  quantity: "",
+  description: { ru: "", en: "" },
+  seats: "",
 };
 
 export default function AdminPanel() {
@@ -29,22 +59,11 @@ export default function AdminPanel() {
     name: string;
   } | null>(null);
   const [isDeletingCar, setIsDeletingCar] = useState(false);
+
   const [showCarForm, setShowCarForm] = useState(false);
-  const [carForm, setCarForm] = useState({
-    brand: "",
-    model: "",
-    year: "",
-    priceAMD: "",
-    fuel: "",
-    gearbox: "",
-    body: "",
-    color: "",
-    engine: "",
-    horsePower: "",
-    quantity: "",
-    description: "",
-    seats: "",
-  });
+  const [editingCarId, setEditingCarId] = useState<string | null>(null);
+  const [carForm, setCarForm] = useState(emptyCarForm);
+
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const [isSubmittingCar, setIsSubmittingCar] = useState(false);
 
@@ -82,15 +101,13 @@ export default function AdminPanel() {
     };
   }, []);
 
-  const router = useRouter(); // Инициализируем роутер
+  const router = useRouter();
 
   const handleLogout = async () => {
     try {
-      // Вызываем роут логаута (кука очистится на бэкенде)
       await axios.post("/api/admin/logout");
       toast.success("Вы успешно вышли из системы");
 
-      // Перенаправляем на страницу входа и обновляем серверные компоненты
       router.push("/admin/login");
       router.refresh();
     } catch (error) {
@@ -149,7 +166,58 @@ export default function AdminPanel() {
     }
   };
 
-  const handleCreateCar = async (event: FormEvent<HTMLFormElement>) => {
+  const resetCarForm = () => {
+    setCarForm(emptyCarForm);
+    setSelectedImages([]);
+    setEditingCarId(null);
+  };
+
+  const handleAddCarClick = () => {
+    if (showCarForm && !editingCarId) {
+      setShowCarForm(false);
+      resetCarForm();
+      return;
+    }
+
+    resetCarForm();
+    setShowCarForm(true);
+  };
+
+  const handleEditCar = (car: Car) => {
+    setCarForm({
+      brand: car.brand,
+      model: car.model,
+      year: String(car.year),
+      priceAMD: String(car.priceAMD),
+      priceUSD: String(car.priceUSD),
+      priceRUB: String(car.priceRUB),
+      fuel: car.fuel ?? "",
+      gearbox: car.gearbox,
+      body: car.body,
+      color: {
+        ru: getLocalizedFieldValue(car.color, "ru"),
+        en: getLocalizedFieldValue(car.color, "en"),
+      },
+      engine: car.engine ?? "",
+      horsePower: car.horsePower ? String(car.horsePower) : "",
+      quantity: String(car.quantity),
+      description: {
+        ru: getLocalizedFieldValue(car.description, "ru"),
+        en: getLocalizedFieldValue(car.description, "en"),
+      },
+      seats: car.seats ? String(car.seats) : "",
+    });
+    setSelectedImages([]);
+    setEditingCarId(car.id);
+    setShowCarForm(true);
+  };
+
+  const handleCancelCarEdit = () => {
+    resetCarForm();
+    setShowCarForm(false);
+  };
+
+  const handleSaveCar = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmittingCar(true);
 
@@ -159,17 +227,21 @@ export default function AdminPanel() {
       formData.append("model", carForm.model);
       formData.append("year", String(Number(carForm.year)));
       formData.append("priceAMD", String(Number(carForm.priceAMD)));
+      formData.append("priceUSD", String(Number(carForm.priceUSD)));
+      formData.append("priceRUB", String(Number(carForm.priceRUB)));
+
       formData.append("fuel", carForm.fuel);
       formData.append("gearbox", carForm.gearbox);
       formData.append("body", carForm.body);
-      formData.append("color", carForm.color);
+      formData.append("color", JSON.stringify(carForm.color));
+      formData.append("description", JSON.stringify(carForm.description));
+
       formData.append("engine", carForm.engine);
       formData.append(
         "horsePower",
         carForm.horsePower ? String(Number(carForm.horsePower)) : "",
       );
       formData.append("quantity", String(Number(carForm.quantity)));
-      formData.append("description", carForm.description);
       formData.append(
         "seats",
         carForm.seats ? String(Number(carForm.seats)) : "",
@@ -179,32 +251,34 @@ export default function AdminPanel() {
         formData.append("images", file);
       });
 
-      const response = await axios.post("/api/admin/cars", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const response = editingCarId
+        ? await axios.patch(`/api/admin/cars/${editingCarId}`, formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+          })
+        : await axios.post("/api/admin/cars", formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
 
-      setCars((prev) => [response.data, ...prev]);
+      if (editingCarId) {
+        setCars((prev) =>
+          prev.map((car) => (car.id === editingCarId ? response.data : car)),
+        );
+      } else {
+        setCars((prev) => [response.data, ...prev]);
+      }
+
       setShowCarForm(false);
-      setCarForm({
-        brand: "",
-        model: "",
-        year: "",
-        priceAMD: "",
-        fuel: "",
-        gearbox: "",
-        body: "",
-        color: "",
-        engine: "",
-        horsePower: "",
-        quantity: "",
-        description: "",
-        seats: "",
-      });
-      setSelectedImages([]);
-      toast.success("Автомобиль добавлен");
+      resetCarForm();
+      toast.success(
+        editingCarId ? "Автомобиль обновлен" : "Автомобиль добавлен",
+      );
     } catch (error) {
-      toast.error("Ошибка при добавлении автомобиля");
-      console.error("Ошибка при добавлении автомобиля:", error);
+      toast.error(
+        editingCarId
+          ? "Ошибка при редактировании автомобиля"
+          : "Ошибка при добавлении автомобиля",
+      );
+      console.error("Ошибка при сохранении автомобиля:", error);
     } finally {
       setIsSubmittingCar(false);
     }
@@ -224,6 +298,12 @@ export default function AdminPanel() {
     try {
       await axios.delete(`/api/admin/cars/${carDeleteTarget.id}`);
       setCars((prev) => prev.filter((car) => car.id !== carDeleteTarget.id));
+
+      if (editingCarId === carDeleteTarget.id) {
+        resetCarForm();
+        setShowCarForm(false);
+      }
+
       toast.success("Автомобиль удален");
       setCarDeleteTarget(null);
     } catch (error) {
@@ -302,7 +382,6 @@ export default function AdminPanel() {
           </p>
         </div>
 
-        {/* Контейнер для счетчика и кнопки логаута */}
         <div className="flex flex-wrap items-center gap-4">
           <div className="rounded-lg border border-[#2A2A2A] bg-[#171717] px-4 py-3 text-sm text-[#D4D4D4]">
             <span className="text-[#FF7A00]">{bookings.length}</span> активных
@@ -340,23 +419,33 @@ export default function AdminPanel() {
               Управление автомобилями
             </h2>
             <p className="mt-1 text-sm text-[#A3A3A3]">
-              Добавляйте новые автомобили в базу данных прямо из панели.
+              Добавляйте новые автомобили и редактируйте существующие записи.
             </p>
           </div>
           <button
-            onClick={() => setShowCarForm((prev) => !prev)}
+            onClick={handleAddCarClick}
             className="flex h-11 items-center justify-center rounded-lg bg-[#FF7A00] px-4 text-sm font-semibold text-black transition hover:bg-[#ff8f26]"
             type="button"
           >
-            {showCarForm ? "Скрыть форму" : "Добавить автомобиль"}
+            {showCarForm && !editingCarId ? "Скрыть форму" : "Добавить автомобиль"}
           </button>
         </div>
 
         {showCarForm && (
           <form
-            onSubmit={handleCreateCar}
+            onSubmit={handleSaveCar}
             className="mt-6 grid gap-4 md:grid-cols-2"
           >
+            <div className="md:col-span-2">
+              <p className="text-sm font-semibold text-white">
+                {editingCarId ? "Редактирование автомобиля" : "Новый автомобиль"}
+              </p>
+              {editingCarId && (
+                <p className="mt-1 text-sm text-[#A3A3A3]">
+                  Новые изображения добавятся к уже загруженным фотографиям.
+                </p>
+              )}
+            </div>
             <input
               className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
               placeholder="Марка"
@@ -400,40 +489,90 @@ export default function AdminPanel() {
             />
             <input
               className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
-              placeholder="Топливо"
-              value={carForm.fuel}
+              placeholder="Цена (USD)"
+              type="number"
+              value={carForm.priceUSD}
               onChange={(event) =>
-                setCarForm((prev) => ({ ...prev, fuel: event.target.value }))
-              }
-            />
-            <input
-              className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
-              placeholder="Коробка"
-              value={carForm.gearbox}
-              onChange={(event) =>
-                setCarForm((prev) => ({ ...prev, gearbox: event.target.value }))
-              }
-            />
-            <input
-              className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
-              placeholder="Кузов"
-              value={carForm.body}
-              onChange={(event) =>
-                setCarForm((prev) => ({ ...prev, body: event.target.value }))
-              }
-            />
-            <input
-              className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
-              placeholder="Цвет"
-              value={carForm.color}
-              onChange={(event) =>
-                setCarForm((prev) => ({ ...prev, color: event.target.value }))
+                setCarForm((prev) => ({
+                  ...prev,
+                  priceUSD: event.target.value,
+                }))
               }
               required
             />
             <input
               className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
-              placeholder="Двигатель"
+              placeholder="Цена (RUB)"
+              type="number"
+              value={carForm.priceRUB}
+              onChange={(event) =>
+                setCarForm((prev) => ({
+                  ...prev,
+                  priceRUB: event.target.value,
+                }))
+              }
+              required
+            />
+            {/* ТОПЛИВО */}
+            <select
+              className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-[#A3A3A3] outline-none focus:border-[#FF7A00] focus:text-white"
+              value={carForm.fuel}
+              onChange={(e) =>
+                setCarForm((prev) => ({ ...prev, fuel: e.target.value }))
+              }
+              required
+            >
+              <option value="" disabled hidden>
+                Тип топлива
+              </option>
+              {FUEL_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            {/* КОРОБКА ПЕРЕДАЧ */}
+            <select
+              className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-[#A3A3A3] outline-none focus:border-[#FF7A00] focus:text-white"
+              value={carForm.gearbox}
+              onChange={(e) =>
+                setCarForm((prev) => ({ ...prev, gearbox: e.target.value }))
+              }
+              required
+            >
+              <option value="" disabled hidden>
+                Коробка передач
+              </option>
+              {GEARBOX_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            {/* ТИП КУЗОВА */}
+            <select
+              className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-[#A3A3A3] outline-none focus:border-[#FF7A00] focus:text-white"
+              value={carForm.body}
+              onChange={(e) =>
+                setCarForm((prev) => ({ ...prev, body: e.target.value }))
+              }
+              required
+            >
+              <option value="" disabled hidden>
+                Тип кузова
+              </option>
+              {BODY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            <input
+              className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+              placeholder="Двигатель (напр. 3.0L)"
               value={carForm.engine}
               onChange={(event) =>
                 setCarForm((prev) => ({ ...prev, engine: event.target.value }))
@@ -441,7 +580,7 @@ export default function AdminPanel() {
             />
             <input
               className="h-11 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
-              placeholder="Л.с."
+              placeholder="Лошадиные силы"
               type="number"
               value={carForm.horsePower}
               onChange={(event) =>
@@ -473,28 +612,84 @@ export default function AdminPanel() {
                 setCarForm((prev) => ({ ...prev, seats: event.target.value }))
               }
             />
-            <textarea
-              className="min-h-28 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 py-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00] md:col-span-2"
-              placeholder="Описание"
-              value={carForm.description}
+
+            {/* ДВА ПОЛЯ ДЛЯ ЦВЕТА (RU / EN) */}
+            <input
+              className="h-11 rounded-lg border border-[#FF7A00]/40 bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+              placeholder="Цвет на русском (напр. Черный)"
+              value={carForm.color.ru}
               onChange={(event) =>
                 setCarForm((prev) => ({
                   ...prev,
-                  description: event.target.value,
+                  color: { ...prev.color, ru: event.target.value },
                 }))
               }
+              required
             />
+            <input
+              className="h-11 rounded-lg border border-[#FF7A00]/40 bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+              placeholder="Color in English (e.g. Black)"
+              value={carForm.color.en}
+              onChange={(event) =>
+                setCarForm((prev) => ({
+                  ...prev,
+                  color: { ...prev.color, en: event.target.value },
+                }))
+              }
+              required
+            />
+
+            {/* ДВА ПОЛЯ ДЛЯ ОПИСАНИЯ (RU / EN) */}
+            <textarea
+              className="min-h-28 rounded-lg border border-[#FF7A00]/40 bg-[#0B0B0B] px-3 py-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00] md:col-span-2"
+              placeholder="Описание автомобиля на русском языке"
+              value={carForm.description.ru}
+              onChange={(event) =>
+                setCarForm((prev) => ({
+                  ...prev,
+                  description: { ...prev.description, ru: event.target.value },
+                }))
+              }
+              required
+            />
+            <textarea
+              className="min-h-28 rounded-lg border border-[#FF7A00]/40 bg-[#0B0B0B] px-3 py-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00] md:col-span-2"
+              placeholder="Car Description in English"
+              value={carForm.description.en}
+              onChange={(event) =>
+                setCarForm((prev) => ({
+                  ...prev,
+                  description: { ...prev.description, en: event.target.value },
+                }))
+              }
+              required
+            />
+
             <ImageDropzone
               files={selectedImages}
               onFilesChange={setSelectedImages}
             />
-            <div className="md:col-span-2 flex justify-end">
+            <div className="flex flex-col-reverse gap-3 md:col-span-2 sm:flex-row sm:justify-end">
+              {editingCarId && (
+                <button
+                  type="button"
+                  onClick={handleCancelCarEdit}
+                  disabled={isSubmittingCar}
+                  className="flex h-11 items-center justify-center rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-4 text-sm font-semibold text-white transition hover:border-[#FF7A00] hover:text-[#FF7A00] disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  Отмена
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={isSubmittingCar}
                 className="flex h-11 items-center justify-center rounded-lg bg-[#FF7A00] px-4 text-sm font-semibold text-black transition hover:bg-[#ff8f26] disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {isSubmittingCar ? "Сохраняем..." : "Сохранить автомобиль"}
+                {isSubmittingCar
+                  ? "Сохраняем..."
+                  : editingCarId
+                    ? "Обновить автомобиль"
+                    : "Сохранить автомобиль"}
               </button>
             </div>
           </form>
@@ -515,7 +710,7 @@ export default function AdminPanel() {
                     {car.brand} {car.model}
                   </p>
                   <p className="mt-1 text-sm text-[#A3A3A3]">
-                    {car.year} • {car.color}
+                    {car.year} • {getLocalizedFieldValue(car.color, "ru")}
                   </p>
                   <p className="mt-3 text-sm text-[#D4D4D4]">
                     Цена: {car.priceAMD} AMD
@@ -524,13 +719,22 @@ export default function AdminPanel() {
                     В наличии: {car.quantity}
                   </p>
                 </div>
-                <button
-                  onClick={() => handleDeleteCar(car)}
-                  className="flex h-10 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
-                  type="button"
-                >
-                  Удалить
-                </button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    onClick={() => handleEditCar(car)}
+                    className="flex h-10 items-center justify-center rounded-lg border border-[#FF7A00]/40 bg-[#FF7A00]/10 px-3 text-sm font-semibold text-[#FFB36B] transition hover:border-[#FF7A00] hover:bg-[#FF7A00]/20"
+                    type="button"
+                  >
+                    Редактировать
+                  </button>
+                  <button
+                    onClick={() => handleDeleteCar(car)}
+                    className="flex h-10 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
+                    type="button"
+                  >
+                    Удалить
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -605,6 +809,34 @@ export default function AdminPanel() {
                   <p className="text-[#A3A3A3]">Возврат</p>
                   <p className="mt-1 font-medium uppercase text-white">
                     {booking.returnLocation}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 grid gap-3 text-sm text-[#D4D4D4] sm:grid-cols-2">
+                <div className="rounded-md border border-[#2A2A2A] bg-[#0B0B0B] p-3">
+                  <p className="text-[#A3A3A3]">Доп. услуги</p>
+                  {booking.addonSelections && booking.addonSelections.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {booking.addonSelections.map(({ addon, days }) => (
+                        <span
+                          key={addon.id}
+                          className="rounded-full border border-[#FF7A00]/30 bg-[#FF7A00]/10 px-2.5 py-1 text-xs font-medium text-[#FFB36B]"
+                        >
+                          {addonLabels[addon.labelKey] ?? addon.slug} · {days} дн.
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-white">Не выбраны</p>
+                  )}
+                </div>
+                <div className="rounded-md border border-[#2A2A2A] bg-[#0B0B0B] p-3">
+                  <p className="text-[#A3A3A3]">Итоговая сумма</p>
+                  <p className="mt-1 font-semibold text-white">
+                    {typeof booking.totalPrice === "number" && booking.totalPrice > 0
+                      ? `${booking.totalPrice.toLocaleString()} AMD`
+                      : "Не рассчитана"}
                   </p>
                 </div>
               </div>

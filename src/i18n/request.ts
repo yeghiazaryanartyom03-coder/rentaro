@@ -1,12 +1,16 @@
 // src/i18n/request.ts
 import { getRequestConfig } from 'next-intl/server';
+import { locales } from '@/navigation';
 
-export default getRequestConfig(async ({ locale }) => {
+export default getRequestConfig(async ({ requestLocale }) => {
+  let locale = await requestLocale;
   
-  const activeLocale = locale || 'ru';
+  if (!locale || !(locales as readonly string[]).includes(locale)) {
+    locale = 'ru';
+  }
 
   return {
-    locale: activeLocale,
-    messages: (await import(`../messages/${activeLocale}.json`)).default
+    locale,
+    messages: (await import(`../messages/${locale}.json`)).default
   };
 });

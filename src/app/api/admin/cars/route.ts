@@ -4,6 +4,8 @@ import path from "path";
 import { apiError } from "@/lib/apiError";
 import { isAdminRequest } from "@/lib/adminAuth";
 import { createCar } from "@/lib/carService";
+import { isBodyType, isFuelType, isGearboxType } from "@/lib/carFields";
+import type { BodyType, FuelType, GearboxType, LocalizedField } from "@/lib/types";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -22,6 +24,34 @@ function buildSafeFileName(fileName: string) {
   return `${baseName || "image"}-${timestamp}-${randomSuffix}${extension}`;
 }
 
+function parseLocalizedField(value: FormDataEntryValue | null) {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(value.toString()) as Partial<LocalizedField>;
+
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      typeof parsed.ru !== "string" ||
+      typeof parsed.en !== "string" ||
+      !parsed.ru.trim() ||
+      !parsed.en.trim()
+    ) {
+      return null;
+    }
+
+    return {
+      ru: parsed.ru.trim(),
+      en: parsed.en.trim(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: Request) {
   try {
     if (!(await isAdminRequest())) {
@@ -33,20 +63,40 @@ export async function POST(request: Request) {
     const model = formData.get("model")?.toString() ?? "";
     const year = Number(formData.get("year"));
     const priceAMD = Number(formData.get("priceAMD"));
-    const fuel = formData.get("fuel")?.toString() ?? null;
-    const gearbox = formData.get("gearbox")?.toString() ?? "";
-    const body = formData.get("body")?.toString() ?? "";
-    const color = formData.get("color")?.toString() ?? "";
+    const priceUSD = Number(formData.get("priceUSD"));
+    const priceRUB = Number(formData.get("priceRUB"));
+    const fuelValue = formData.get("fuel")?.toString() ?? "";
+    const gearboxValue = formData.get("gearbox")?.toString() ?? "";
+    const bodyValue = formData.get("body")?.toString() ?? "";
     const engine = formData.get("engine")?.toString() ?? null;
     const horsePower = formData.get("horsePower") ? Number(formData.get("horsePower")) : null;
     const quantity = Number(formData.get("quantity"));
-    const description = formData.get("description")?.toString() ?? null;
     const seats = Number(formData.get("seats") ?? 0);
     const files = formData.getAll("images").filter((value): value is File => value instanceof File);
+    const color = parseLocalizedField(formData.get("color"));
+    const description = parseLocalizedField(formData.get("description"));
 
-    if (!brand || !model || !color || !Number.isFinite(year) || !Number.isFinite(priceAMD) || !Number.isFinite(quantity)) {
+    if (
+      !brand ||
+      !model ||
+      !color ||
+      !description ||
+      !isGearboxType(gearboxValue) ||
+      !isBodyType(bodyValue) ||
+      (fuelValue && !isFuelType(fuelValue)) ||
+      !Number.isFinite(year) ||
+      !Number.isFinite(priceAMD) ||
+      !Number.isFinite(priceUSD) ||
+      !Number.isFinite(priceRUB) ||
+      !Number.isFinite(quantity) ||
+      !Number.isFinite(seats)
+    ) {
       return apiError("Заполните обязательные поля автомобиля", 400);
     }
+
+    const fuel: FuelType | null = fuelValue && isFuelType(fuelValue) ? fuelValue : null;
+    const gearbox: GearboxType = isGearboxType(gearboxValue) ? gearboxValue : "MANUAL";
+    const body: BodyType = isBodyType(bodyValue) ? bodyValue : "SEDAN";
 
     await mkdir(UPLOAD_DIR, { recursive: true });
 
@@ -75,6 +125,8 @@ export async function POST(request: Request) {
       model,
       year,
       priceAMD,
+      priceUSD,
+      priceRUB,
       fuel,
       gearbox,
       body,

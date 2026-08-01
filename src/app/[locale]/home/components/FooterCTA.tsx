@@ -2,10 +2,13 @@
 
 import { motion } from "framer-motion";
 import { Link } from "@/navigation";
+import { useTranslations } from "next-intl";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
 export function FooterCTA() {
+  const t = useTranslations("FooterCTA");
+
   return (
     <motion.section
       initial={{ opacity: 0, y: 28 }}
@@ -16,7 +19,7 @@ export function FooterCTA() {
     >
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 bg-[#111111] px-5 py-8 sm:px-8 md:flex-row md:items-center md:justify-between">
         <h2 className="text-3xl font-semibold leading-tight text-white sm:text-4xl">
-          Ваше приключение ждет
+          {t("title")}
         </h2>
 
         <motion.div
@@ -32,7 +35,7 @@ export function FooterCTA() {
             href="/cars"
             className="rounded-lg bg-[#FF7A00] px-6 py-4 text-sm font-semibold text-black transition-colors hover:bg-[#ff9026]"
           >
-            Выбрать автомобиль
+            {t("cta")}
           </Link>
         </motion.div>
       </div>

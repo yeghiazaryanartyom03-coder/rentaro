@@ -3,6 +3,8 @@
 import { Link } from "@/navigation";
 import Image from "next/image";
 import { usePathname } from "@/navigation";
+import LocaleSwitcher from "./LocaleSwitcher";
+import CurrencySwitcher from "./CurrencySwitcher";
 
 const navItems = [
   { label: "Home page", href: "/home" },
@@ -16,7 +18,7 @@ export function SiteNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-[#2A2A2A] bg-[#0B0B0B]/95 backdrop-blur">
+    <nav className="sticky top-0 z-50 border-b border-[#2A2A2A] bg-[#000000]/95 backdrop-blur">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
         <Link
           href="/home"
@@ -49,8 +51,15 @@ export function SiteNav() {
               </Link>
             );
           })}
+
+          <div className="w-px h-10 bg-gray-800" />
+
+          <LocaleSwitcher />
+
+          <CurrencySwitcher />
         </div>
       </div>
+      
     </nav>
   );
 }

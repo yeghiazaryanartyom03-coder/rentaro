@@ -1,3 +1,363 @@
 {
-    
+  "AboutPage": {
+    "badge": "About us",
+    "title": "Premium car rental with clear service",
+    "description": "We help you quickly find a car for city trips, business meetings, and travel. We focus on a well-maintained fleet, transparent pricing, and support at every stage of your rental.",
+    "supportTitle": "24/7",
+    "supportDesc": "always online",
+    "cleanTitle": "Clean",
+    "cleanDesc": "ready cars",
+    "fastTitle": "Fast",
+    "fastDesc": "booking"
+  },
+  "ContactPage": {
+    "badge": "Contact",
+    "title": "Need a car today?",
+    "description": "Write to us, and we will find the right car, delivery conditions, and pickup time.",
+    "phoneLabel": "Phone",
+    "emailLabel": "Email"
+  },
+  "TermsPage": {
+    "badge": "Terms and conditions",
+    "title": "Terms and Conditions",
+    "description": "Before booking, please read the renter requirements, payment rules, insurance, vehicle return policy, and cross-border driving conditions.",
+    "sections": [
+      {
+        "title": "Renter requirements",
+        "items": [
+          "Age and experience: The renter and any additional drivers must be over 19 years old and have a driving experience of at least 5 months. Exceptions are made for drivers aged 30 and older.",
+          "Required documents: The renter and additional drivers must have valid passports and driving licenses.",
+          "International driving license: If the renter's driving license is not from a country participating in the Vienna Convention on Road Traffic, they must provide an international driving permit or a notarized translation of the original license.",
+          "Validity: All ID documents and driving licenses must be valid throughout the entire rental period.",
+          "Payment: A partial or full prepayment of the rental cost is made upon booking, with the remaining balance paid upon picking up the vehicle.",
+          "Security deposit: A security deposit ranging from 75,000 to 100,000 AMD must be paid upon receiving the car."
+        ]
+      },
+      {
+        "title": "What is included in the car rental price",
+        "items": [
+          "Third-Party Liability Insurance (OSAGO).",
+          "Standard insurance coverage CDW (Collision Damage Waiver) + TP (Theft Protection).",
+          "Full vignette (road tax) for the Republic of Armenia.",
+          "Unlimited mileage.",
+          "Winter tires from November 1 to March 31.",
+          "Replacement vehicle in case of breakdown of the rented vehicle due to natural wear and tear or factory defects.",
+          "Free cancellation no later than 72 hours before the start of the rental.",
+          "VAT 20%.",
+          "Fees for payments with Visa or Mastercard."
+        ]
+      },
+      {
+        "title": "Rental period",
+        "items": [
+          "Minimum term: 24 hours. If the car is rented for a shorter period, the payment is still charged for a full 24 hours.",
+          "Up to 30 minutes of delay upon return is free of charge.",
+          "From 1 to 4 hours of delay — a fee equal to two days of rental is charged.",
+          "From 5 to 24 hours of delay — a penalty of the entire security deposit is charged."
+        ]
+      },
+      {
+        "title": "Security deposit",
+        "items": [
+          "The deposit is made in cash or using a Visa, Mastercard, American Express, Maestro, or Mir debit/credit card issued in the renter's name.",
+          "The card must be valid at least until the end of the rental period.",
+          "The deposit is held or blocked for up to 30 business days after the start of the rental.",
+          "If the rental period exceeds 25 days, the renter must visit the nearest company office before the 25th day of the rental to renew the documents.",
+          "On the day of picking up the car, the deposit amount is pre-authorized (blocked) on the card. Unblocking occurs within 30 banking days, depending on the terms of the issuing bank."
+        ]
+      },
+      {
+        "title": "Payment methods",
+        "items": [
+          "Payment is made before the start of the rental at the rental location.",
+          "Visa, Mastercard, or cash are accepted.",
+          "Cash payments are accepted exclusively in Armenian Drams (AMD).",
+          "All payments are calculated in AMD at the current exchange rate of ACBA BANK.",
+          "If the client pays for the rental using a virtual card, smartphone with NFC, or Apple Pay, they must present the physical plastic card to the manager. Otherwise, the payment will not be accepted, and payment can only be made in cash."
+        ]
+      },
+      {
+        "title": "Coverage and insurance",
+        "items": [
+          "Third-party liability (OSAGO) is included in the price and is mandatory in Armenia.",
+          "Standard CDW + TP insurance limits the client's liability within the deposit amount. It is valid only upon providing an official traffic police report, as well as original documents and car keys.",
+          "Insurance coverage is completely voided if the driver was under the influence of alcohol, drugs, or other substances, or committed a gross traffic violation.",
+          "Full coverage limits the renter's liability for body damage, fire, or theft, provided that the General Terms and Conditions of the rental agreement are observed.",
+          "In case of any damage to the vehicle, the client must immediately stop the vehicle and call the emergency service number specified in the contract. Failure to do so will void the insurance.",
+          "Standard or full insurance ceases to apply at the moment of returning the car."
+        ]
+      },
+      {
+        "title": "Vehicle condition check and fines",
+        "items": [
+          "The company strongly recommends recording a video of all internal and external damage to the car before starting the rental, as well as checking and saving the technical report.",
+          "If no video recording is provided at the time of return, the technical report will remain the sole basis for assessing damage.",
+          "Fine for each scratched part: 50,000 AMD.",
+          "Fine for interior damage: 40,000 AMD."
+        ]
+      },
+      {
+        "title": "Vehicle cleanliness",
+        "items": [
+          "The vehicle is provided clean and must be returned in the same condition.",
+          "If the car is dirty and this prevents identifying potential damage, the client will have to wait 10–20 minutes for the car to be washed and inspected.",
+          "When returning the car at the airport, please allow about 20 minutes for car washing to avoid missing your flight.",
+          "For severe exterior or interior soilage, the renter is liable for 5,000–10,000 AMD.",
+          "It is strictly forbidden to put feet on the dashboard, protective shields, and seats."
+        ]
+      },
+      {
+        "title": "Cross-border rules and driving",
+        "items": [
+          "Cross-border travel is allowed only to Georgia. The cost of cross-border service is 28,000 AMD for the entire period.",
+          "The renter must report travel plans in advance; otherwise, the deposit will be withheld in full.",
+          "At the Georgian-Armenian border, the renter must independently purchase Georgian compulsory insurance costing 6,000 AMD.",
+          "Off-road driving is strictly forbidden. If the GPS tracker records driving off public roads, the security deposit will be withheld in full.",
+          "In the event of a puncture or damage to a tire, the client must independently install the spare wheel, have the damaged tire repaired at a workshop, and return it to its place.",
+          "In case of technical issues, the driver must stop immediately and contact support. Moving the car without the permission of an Express Car representative is prohibited.",
+          "In case of a breakdown in Georgia, after coordination with an Express Car representative, the client repairs the vehicle at their own expense on-site. The cost of the repair is compensated upon return with an official receipt."
+        ]
+      },
+      {
+        "title": "Dispute resolution",
+        "items": [
+          "All disputes between the client and the company are resolved through negotiations or in court in accordance with the legislation of the Republic of Armenia.",
+          "Any disagreements must be settled directly between the renter and an Express Car representative or in the presence of the police.",
+          "Brokerage companies, travel agencies, and other partners through whom the booking was made have no right to interfere in conflicts.",
+          "The vehicle is allowed to be washed only at standard manual car wash stations. Automatic and self-service car washes are prohibited.",
+          "If the rental agent detects traces of poor-quality self-washing, the entire deposit will be withheld from the renter.",
+          "In case of early return of the vehicle, the remaining balance of the paid rental amount is non-refundable."
+        ]
+      },
+      {
+        "title": "No-Show",
+        "items": [
+          "If the renter does not show up for the car within 1.5 hours after the agreed time, the booking is canceled.",
+          "The client is charged a penalty equal to the full cost of car delivery plus 15% of the booking cost, but not less than the cost of one day of rental.",
+          "No-Show status is assigned if the renter wants to cancel the booking but does not notify the company before the rental start time.",
+          "No-Show status is assigned if the renter does not pick up the car on the agreed day and time without warning the company. Exception: flight delay, if the flight number was specified in advance during booking.",
+          "No-Show status is assigned if the renter does not provide a valid ID or driving license, including international ones if required.",
+          "No-Show status is assigned if the renter has insufficient funds to pay for the rental and/or make a deposit for the selected class of vehicle."
+        ]
+      },
+      {
+        "title": "Booking modification and extension",
+        "items": [
+          "The renter can modify booking parameters by email or phone.",
+          "Confirmed bookings are modified free of charge no later than 72 hours before the rental starts. When changing dates, the cost is recalculated at current rates.",
+          "If the renter wants to extend the rental, they must submit a written request at least 48 hours before the end of the current agreement.",
+          "An extension is valid only after written confirmation from the company and provided that additional days are paid within 24 hours from confirmation, but strictly before the current contract expires.",
+          "The extension cost is calculated according to the current company price list.",
+          "If the client does not pay for the extension on time, penalties for late car return will apply.",
+          "After payment, the new documents will be prepared and available at the company's office. Express Car is not responsible for the consequences if the client does not pick up the documents in time."
+        ]
+      },
+      {
+        "title": "Renter's obligations",
+        "items": [
+          "Strictly follow traffic regulations (traffic rules).",
+          "Ensure the preservation and safety of the vehicle.",
+          "Leave the vehicle securely locked.",
+          "Return the vehicle strictly within the period specified in the agreement.",
+          "Pay any traffic fines issued during the rental period independently.",
+          "Cover all costs in the event of an accident or theft unless the \"Full Coverage\" option has been purchased or the agreement terms were violated.",
+          "Pay for the cost of lost parts, accessories, keys, documents, and license plates according to the company's price list.",
+          "Pay a fine for smoking in the vehicle and cover the cost of dry cleaning in case of heavy interior pollution.",
+          "Cover the rental cost for the entire period of vehicle downtime if it was detained by the police due to a traffic violation committed by the renter."
+        ]
+      },
+      {
+        "title": "Rights of the parties",
+        "items": [
+          "The landlord reserves the right to refuse to provide a vehicle for safety reasons, including technical issues of the reserved vehicle. In this case, the landlord must refund all funds paid for the unprovided service to the client.",
+          "The landlord has the right to terminate the contract prematurely and seize the vehicle without refunding funds if the renter violates the terms of the agreement.",
+          "The landlord has the right to terminate the contract prematurely and seize the vehicle without refunding funds if the renter committed fraud to obtain the vehicle.",
+          "The landlord has the right to terminate the contract prematurely and seize the vehicle without refunding funds if the vehicle has been abandoned, not returned at the agreed time and place, or damaged.",
+          "The landlord has the right to terminate the contract prematurely if the company or police officers have reason to believe that the renter's driving manner represents a real danger.",
+          "If the landlord cannot provide the vehicle for a confirmed booking, the renter has the right to request a free upgrade of the car class or a full refund of the prepayment made. No other compensations are provided."
+        ]
+      },
+      {
+        "title": "Important traffic rules information in Armenia",
+        "items": [
+          "The maximum speed limit in residential areas is 60 km/h, outside residential areas — 90 km/h. The permissible non-fineable speeding limit is +10 km/h, but it is necessary to strictly follow road signs.",
+          "Traffic cameras are installed at almost every intersection. Crossing stop lines and solid road markings is strictly prohibited.",
+          "Speed control cameras are located throughout Armenia. Speeding fines are mailed by the police and will be re-charged to the client.",
+          "Red dotted lines on the asphalt in Yerevan indicate paid city parking. This parking is included in the car rental cost.",
+          "In case the vehicle is stopped by police officers, the driver is obliged to present a driving license and the vehicle registration certificate."
+        ]
+      }
+    ]
+  },
+  "Catalog": {
+    "badge": "Cars",
+    "title": "Premium Car Catalog",
+    "support": "support",
+    "carsCount": "cars",
+    "newModels": "new models",
+    "searchPlaceholder": "Find Mercedes, BMW, black...",
+    "searchSr": "Search car",
+    "perDay": "per day",
+    "book": "Book",
+    "outOfStock": "Out of stock",
+    "specs": {
+      "body": "Body",
+      "fuel": "Fuel",
+      "gearbox": "Transmission",
+      "seats": "Seats"
+    }
+  },
+  "Hero": {
+    "badge": "Rentaro Armenia",
+    "title": "Armenia begins where you turn off the engine.",
+    "subtitle": "Freedom of movement on your own terms.",
+    "cta": "Choose a car"
+  },
+  "Philosophy": {
+    "badge": "Philosophy",
+    "title": "Rentals that don't argue with your route",
+    "items": {
+      "schedules": {
+        "title": "No schedules",
+        "text": "You choose the rhythm of the trip yourself: a short meeting in the city, the road to Sevan, or a spontaneous turn into the mountains."
+      },
+      "noise": {
+        "title": "No extra noise",
+        "text": "Transparent conditions, clean car and support without intrusiveness. Everything important is clear before the start."
+      },
+      "compromise": {
+        "title": "No compromises",
+        "text": "Cars for different routes: a premium sedan, a large SUV, or a dynamic grand tourer."
+      }
+    }
+  },
+  "TravelPlanner": {
+    "badge": "Travel planner",
+    "title": "Hover over a route and choose the right car",
+    "description": "A schematic map helps you quickly understand which class of car is best suited for the city, lake, forest roads, or mountain switchbacks.",
+    "regions": {
+      "yerevan": {
+        "name": "Yerevan",
+        "label": "City rhythm",
+        "recommendation": "A premium sedan is ideal for Yerevan: comfortable, quiet, and convenient for heavy city traffic."
+      },
+      "sevan": {
+        "name": "Sevan",
+        "label": "Lake and highway",
+        "recommendation": "For the road to Sevan, it's better to choose a spacious SUV: confident seating position, power reserve, and plenty of luggage space."
+      },
+      "tatev": {
+        "name": "Tatev",
+        "label": "Mountains and switchbacks",
+        "recommendation": "For the mountains of Tatev, it is better to choose an SUV: high ground clearance, four-wheel drive, and peace of mind on a long route."
+      },
+      "dilijan": {
+        "name": "Dilijan",
+        "label": "Forest roads",
+        "recommendation": "A dynamic crossover is suitable for Dilijan: it is comfortable on the highway and feels confident on corners."
+      },
+      "gyumri": {
+        "name": "Gyumri",
+        "label": "Northern route",
+        "recommendation": "For a trip to Gyumri, choose a comfortable grand tourer: it holds the highway with confidence, makes the long drive easy, and still has plenty of character for the city."
+      }
+    }
+  },
+  "CarGallery": {
+    "badge": "Car gallery",
+    "title": "Cars for routes you don't want to shorten",
+    "cars": {
+      "mercedes": {
+        "description": "Quiet luxury for Yerevan, highways, and evening routes.",
+        "price": "from 52,000 AMD / day"
+      },
+      "bmw": {
+        "description": "Spacious SUV for family, mountain roads, and long trips.",
+        "price": "from 64,000 AMD / day"
+      },
+      "porsche": {
+        "description": "Sports car dynamics with the comfort of a large grand tourer.",
+        "price": "from 76,000 AMD / day"
+      }
+    }
+  },
+  "HowItWorks": {
+    "badge": "How it works",
+    "title": "Three steps to your rental car",
+    "steps": {
+      "choose": {
+        "title": "Choose a car",
+        "text": "Choose a model from the catalog and the desired dates."
+      },
+      "confirm": {
+        "title": "Confirm details",
+        "text": "We will clarify documents, route, and time."
+      },
+      "drive": {
+        "title": "Pick up and drive",
+        "text": "Get the car clean and ready."
+      }
+    }
+  },
+  "FooterCTA": {
+    "title": "Your adventure awaits",
+    "cta": "Choose a car"
+  },
+  "Booking": {
+    "totalForDays": "Period: {days} days",
+    "totalPriceLabel": "Total price",
+    "priceBreakdownTitle": "Price breakdown:",
+    "pricePerDay": "price per day",
+    "notFound": "Car not found in the database",
+    "title": "Booking:",
+    "statusLabel": "Fleet status:",
+    "available": "Available",
+    "unavailable": "No cars available",
+    "successTitle": "Success!",
+    "successText": "Your booking request has been accepted. A manager will contact you shortly for confirmation.",
+    "labels": {
+      "firstName": "First Name",
+      "lastName": "Last Name",
+      "email": "Email",
+      "phone": "Phone",
+      "pickupDate": "Pickup Date & Time",
+      "returnDate": "Return Date & Time",
+      "pickupLocation": "Pickup Location",
+      "returnLocation": "Return Location",
+      "addonsTitle": "Additional services",
+      "addonDays": "days"
+    },
+    "placeholders": {
+      "firstName": "John",
+      "lastName": "Doe",
+      "phone": "+374 (XX) XXX-XXX"
+    },
+    "locations": {
+      "airport": "Zvarnots Airport (YEV)",
+      "office": "Yerevan Central Office",
+      "hotel": "Hotel Delivery"
+    },
+    "errors": {
+      "invalidDates": "Please enter valid travel dates.",
+      "returnBeforePickup": "Return date must be after the pickup date.",
+      "overlapping": "This car is already fully booked for the selected period. Please try other dates."
+    },
+    "buttons": {
+      "submitting": "Processing...",
+      "noStock": "Out of stock",
+      "selectDates": "Select travel dates",
+      "busy": "Car is unavailable for these dates",
+      "fillFields": "Fill in all fields",
+      "submit": "Confirm Booking"
+    },
+    "addons": {
+      "fullInsurance": "Full insurance",
+      "fullInsuranceDesc": "Extended coverage for the full rental period.",
+      "additionalDriver": "Additional driver",
+      "additionalDriverDesc": "Add one more driver to the rental agreement.",
+      "childSeat": "Child seat",
+      "childSeatDesc": "A safe seat for trips with a child."
+    }
+  }
+
 }

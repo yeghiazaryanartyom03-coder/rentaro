@@ -11,24 +11,49 @@ datasource db {
   provider = "postgresql"
 }
 
+enum FuelType {
+  PETROL
+  DIESEL
+  ELECTRIC
+  HYBRID
+}
+
+enum BodyType {
+  SEDAN
+  SUV
+  HATCHBACK
+  COUPE
+  MINIVAN
+}
+
+enum GearboxType {
+  AUTOMATIC
+  MANUAL
+}
+
 model Car {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   brand       String
   model       String
   year        Int
   priceAMD    Int
-  fuel        String?
-  body        String
-  color       String
-  engine      String?
-  horsePower  Int?
+  priceUSD    Int   @default(0)
+  priceRUB    Int   @default(0)
   quantity    Int
-  gearbox     String
-  description String?
   seats       Int
-  createdAt   DateTime @default(now())
+  engine      String?   // Технические данные (например, "2.0L") оставляем строкой
+  horsePower  Int?
+  createdAt   DateTime  @default(now())
   images      Image[]
   bookings    Booking[]
+  seasonalRate SeasonalRate[]  
+
+  fuel        FuelType?    // Было String?, стало Enum
+  body        BodyType     // Было String, стало Enum
+  gearbox     GearboxType  // Было String, стало Enum
+  
+  color       Json         // Было String, теперь JSON: {"ru": "Красный", "en": "Red"}
+  description Json?        // Было String?, теперь JSON: {"ru": "...", "en": "..."}
 }
 
 model Image {
@@ -42,6 +67,7 @@ model Booking {
   id        String   @id @default(uuid())
   carId     String
   car       Car      @relation(fields: [carId], references: [id])
+  addonSelections BookingAddon[]
   firstName String
   lastName  String
   phone     String
@@ -50,6 +76,7 @@ model Booking {
   endDate   DateTime
   pickupLocation  String
   returnLocation  String
+  totalPrice Float    @default(0)
   status    String   @default("pending")
   createdAt DateTime @default(now())
 
@@ -63,4 +90,47 @@ model BlacklistedToken {
   createdAt DateTime @default(now())
 
   @@index([token])
+}
+
+model Addon {
+  id          String   @id @default(cuid())
+  slug        String   @unique 
+  labelKey    String   
+  descKey     String?  
+  pricePerDay Float    
+  isAvailable Boolean  @default(true) 
+  bookingSelections BookingAddon[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model BookingAddon {
+  id        String   @id @default(cuid())
+  bookingId String
+  addonId   String
+  days      Int
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  addon     Addon    @relation(fields: [addonId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([bookingId, addonId])
+  @@index([addonId])
+}
+
+model SeasonalRate {
+  id          String   @id @default(cuid())
+  carId       String   // ID объекта (автомобиля / помещения)
+  car         Car      @relation(fields: [carId], references: [id])
+  name        String   // Название сезона (например: "Высокий сезон / Лето")
+  startDate   DateTime
+  endDate     DateTime
+  priceAMD    Int
+  priceUSD    Int
+  priceRUB    Int
+  priority    Int      @default(1) // Чем выше число, тем приоритетнее тариф при совпадении дат
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([carId, startDate, endDate])
 }

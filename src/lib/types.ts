@@ -1,21 +1,55 @@
-export interface Car{
-  id: string;  
+export type LocalizedField = {
+  ru: string;
+  en: string;
+};
+
+export type FuelType = "PETROL" | "DIESEL" | "ELECTRIC" | "HYBRID";
+export type BodyType = "SEDAN" | "SUV" | "HATCHBACK" | "COUPE" | "MINIVAN";
+export type GearboxType = "AUTOMATIC" | "MANUAL";
+
+export interface SeasonalRate {
+  id: string;
+  carId: string;
+  name: string;
+  startDate: Date | string;
+  endDate: Date | string;
+  pricePerDay?: number;
+  priceAMD: number;
+  priceUSD?: number;
+  priceRUB?: number;
+  priority: number;
+}
+
+export type Currency = "AMD" | "USD" | "RUB";
+
+import { Prisma } from "@prisma/client";
+
+export interface Car {
+  id: string;
   brand: string;
   model: string;
   year: number;
   priceAMD: number;
-  fuel?: string | null;
-  gearbox?: string | null;
-  body?: string | null;
-  color: string
+  priceUSD?: number;
+  priceRUB?: number;
+  quantity: number;
+  seats: number;
   engine?: string | null;
   horsePower?: number | null;
-  quantity: number;
-  description?: string | null;
-  seats?: number | null;
-  createdAt: Date;
-  images?: Image[];
-  bookings?: Booking[]
+  createdAt?: Date | string;
+
+  // Связи
+  seasonalRate?: SeasonalRate[];
+  bookings?: Array<{ startDate: string | Date; endDate: string | Date }>;
+
+  // Enums и JSON
+  fuel?: string | null;
+  body: string;
+  gearbox: string;
+
+  //  Используем Prisma.JsonValue вместо any
+  color: Record<string, string> | Prisma.JsonValue;
+  description?: Record<string, string> | Prisma.JsonValue;
 }
 
 export type CarWithImages = Car & {
@@ -41,5 +75,73 @@ export interface Booking {
   createdAt: Date;
   pickupLocation: string;
   returnLocation: string;
+  totalPrice?: number;
   car?: Car;
+  addons?: Addon[];
+  addonSelections?: BookingAddon[];
+}
+
+export interface Addon {
+  id: string;
+  slug: string;
+  labelKey: string;
+  descKey?: string | null;
+  pricePerDay: number;
+  isAvailable: boolean;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+}
+
+export interface BookingAddon {
+  id: string;
+  bookingId: string;
+  addonId: string;
+  days: number;
+  addon: Addon;
+}
+
+export interface SelectedAddonRequest {
+  id: string;
+  days: number;
+}
+
+export interface CreateBookingRequestBody {
+  carId: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  startDate: string;
+  endDate: string;
+  pickupLocation: string;
+  returnLocation: string;
+  selectedAddons?: Array<string | SelectedAddonRequest>;
+}
+
+export interface PriceBreakdownItem {
+  name: string;
+  daysCount: number;
+  pricePerDay: number;
+  subtotal: number;
+  isSeasonal: boolean;
+}
+
+export interface BookingPriceResult {
+  totalPrice: number;
+  averagePricePerDay: number;
+  totalDays: number;
+  breakdown: PriceBreakdownItem[];
+  hasSeasonalRateApplied: boolean;
+}
+
+export interface CalculateBookingPriceParams {
+  basePricePerDay: number;
+  startDate: Date;
+  endDate: Date;
+  seasonalRates: SeasonalRate[];
+}
+
+export interface PriceBreakdownProps {
+  calculation: BookingPriceResult;
+  currencySymbol?: string;
 }

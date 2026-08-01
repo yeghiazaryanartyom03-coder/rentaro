@@ -1,25 +1,16 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { useTranslations } from "next-intl";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
-const items = [
-  {
-    title: "Без расписаний",
-    text: "Вы сами выбираете ритм поездки: короткая встреча в городе, дорога к Севану или спонтанный поворот в горы.",
-  },
-  {
-    title: "Без лишнего шума",
-    text: "Прозрачные условия, чистый автомобиль и поддержка без навязчивости. Все важное понятно до старта.",
-  },
-  {
-    title: "Без компромиссов",
-    text: "Автомобили под разные маршруты: представительский седан, большой SUV или динамичный гран-турер.",
-  },
-];
+// Храним ключи для итерации, а сами тексты берем из JSON
+const philosophyKeys = ["schedules", "noise", "compromise"] as const;
 
 export function Philosophy() {
+  const t = useTranslations("Philosophy");
+
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
       <motion.div
@@ -30,17 +21,17 @@ export function Philosophy() {
         className="max-w-2xl"
       >
         <p className="text-sm font-medium uppercase tracking-[0.24em] text-[#FF7A00]">
-          Philosophy
+          {t("badge")}
         </p>
         <h2 className="mt-3 text-3xl font-semibold leading-tight sm:text-5xl">
-          Аренда, которая не спорит с вашим маршрутом
+          {t("title")}
         </h2>
       </motion.div>
 
       <div className="mt-10 grid gap-8 md:grid-cols-3">
-        {items.map((item, index) => (
+        {philosophyKeys.map((key, index) => (
           <motion.article
-            key={item.title}
+            key={key}
             initial={{ opacity: 0, y: 36 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.45 }}
@@ -51,9 +42,11 @@ export function Philosophy() {
             }}
             className="max-w-sm"
           >
-            <h3 className="text-xl font-semibold text-white">{item.title}</h3>
+            <h3 className="text-xl font-semibold text-white">
+              {t(`items.${key}.title`)}
+            </h3>
             <p className="mt-4 text-base leading-7 text-[#BDBDBD]">
-              {item.text}
+              {t(`items.${key}.text`)}
             </p>
           </motion.article>
         ))}

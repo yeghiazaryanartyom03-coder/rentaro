@@ -2,14 +2,15 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
+// Оставляем только технические данные регионов, тексты переносим в JSON
+type RegionId = "yerevan" | "sevan" | "tatev" | "dilijan" | "gyumri";
+
 type Region = {
-  id: string;
-  name: string;
-  label: string;
-  recommendation: string;
+  id: RegionId;
   car: string;
   image: string;
   position: {
@@ -21,10 +22,6 @@ type Region = {
 const regions: Region[] = [
   {
     id: "yerevan",
-    name: "Ереван",
-    label: "Городской ритм",
-    recommendation:
-      "Для Еревана идеален премиальный седан: комфортный, тихий и удобный для плотного городского движения.",
     car: "Mercedes-Benz S 500",
     image:
       "https://images.unsplash.com/photo-1617814076367-b759c7d7e738?auto=format&fit=crop&w=1200&q=85",
@@ -32,10 +29,6 @@ const regions: Region[] = [
   },
   {
     id: "sevan",
-    name: "Севан",
-    label: "Озеро и трасса",
-    recommendation:
-      "Для дороги к Севану лучше выбрать просторный SUV: уверенная посадка, запас мощности и место для багажа.",
     car: "BMW X7",
     image:
       "https://images.unsplash.com/photo-1556189250-72ba954cfc2b?auto=format&fit=crop&w=1200&q=85",
@@ -43,10 +36,6 @@ const regions: Region[] = [
   },
   {
     id: "tatev",
-    name: "Татев",
-    label: "Горы и серпантины",
-    recommendation:
-      "Для гор Татева лучше выбрать внедорожник: высокий клиренс, полный привод и спокойствие на длинном маршруте.",
     car: "Toyota Land Cruiser 300",
     image:
       "https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=1200&q=85",
@@ -54,18 +43,21 @@ const regions: Region[] = [
   },
   {
     id: "dilijan",
-    name: "Дилижан",
-    label: "Лесные дороги",
-    recommendation:
-      "Для Дилижана подойдет динамичный кроссовер: он комфортен на трассе и уверенно чувствует себя на поворотах.",
     car: "Range Rover Sport",
     image:
       "https://images.unsplash.com/photo-1661956600684-97d3a4320e45?auto=format&fit=crop&w=1200&q=85",
     position: { x: 50, y: 28 },
   },
+  {
+    id: "gyumri",
+    car: "Audi RS7 Sportback",
+    image: "/cars/audi.jpeg",
+    position: { x: 35, y: 40 },
+  },
 ];
 
 export function TravelPlanner() {
+  const t = useTranslations("TravelPlanner");
   const [activeRegion, setActiveRegion] = useState<Region>(regions[0]);
 
   return (
@@ -78,14 +70,13 @@ export function TravelPlanner() {
         className="max-w-2xl"
       >
         <p className="text-sm font-medium uppercase tracking-[0.24em] text-[#FF7A00]">
-          Travel planner
+          {t("badge")}
         </p>
         <h2 className="mt-3 text-3xl font-semibold leading-tight sm:text-5xl">
-          Наведите на маршрут и выберите правильный автомобиль
+          {t("title")}
         </h2>
         <p className="mt-4 text-base leading-7 text-[#BDBDBD]">
-          Схематичная карта помогает быстро понять, какой класс машины лучше
-          подойдет для города, озера, лесных дорог или горных серпантинов.
+          {t("description")}
         </p>
       </motion.div>
 
@@ -121,7 +112,7 @@ export function TravelPlanner() {
               transition={{ duration: 1.2, ease: easeOut }}
             />
             <path
-              d="M279 324 C316 274 337 223 389 196 M279 324 C320 365 338 407 343 432 M279 324 C264 246 283 188 310 144 M279 324 C268 259 270 196 306 145"
+              d="M279 324 C316 274 337 223 389 196 M279 324 C320 365 338 407 343 432 M279 324 C264 246 283 188 310 144 M279 324 C252 290 228 248 217 208"
               fill="none"
               stroke="url(#routeGradient)"
               strokeDasharray="8 12"
@@ -133,9 +124,11 @@ export function TravelPlanner() {
               const isActive = activeRegion.id === region.id;
               const cx = (region.position.x / 100) * 620;
               const cy = (region.position.y / 100) * 520;
+              const regionName = t(`regions.${region.id}.name`);
 
               return (
                 <g key={region.id}>
+                  <title>{regionName}</title>
                   <motion.circle
                     cx={cx}
                     cy={cy}
@@ -148,7 +141,7 @@ export function TravelPlanner() {
                   <motion.circle
                     tabIndex={0}
                     role="button"
-                    aria-label={region.name}
+                    aria-label={regionName}
                     cx={cx}
                     cy={cy}
                     r="11"
@@ -158,6 +151,14 @@ export function TravelPlanner() {
                     className="cursor-pointer outline-none"
                     onMouseEnter={() => setActiveRegion(region)}
                     onFocus={() => setActiveRegion(region)}
+                    onClick={() => setActiveRegion(region)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setActiveRegion(region);
+                      }
+                    }}
+                    aria-pressed={isActive}
                     whileHover={{ scale: 1.28 }}
                     transition={{ duration: 0.22, ease: easeOut }}
                   />
@@ -169,7 +170,7 @@ export function TravelPlanner() {
                     fontWeight={isActive ? 700 : 500}
                     className="pointer-events-none select-none"
                   >
-                    {region.name}
+                    {regionName}
                   </text>
                 </g>
               );
@@ -209,13 +210,13 @@ export function TravelPlanner() {
                 transition={{ duration: 0.38, ease: easeOut }}
               >
                 <p className="text-sm font-medium uppercase tracking-[0.2em] text-[#FF7A00]">
-                  {activeRegion.label}
+                  {t(`regions.${activeRegion.id}.label`)}
                 </p>
                 <h3 className="mt-3 text-3xl font-semibold text-white">
-                  {activeRegion.name}
+                  {t(`regions.${activeRegion.id}.name`)}
                 </h3>
                 <p className="mt-4 text-base leading-7 text-[#C7C7C7]">
-                  {activeRegion.recommendation}
+                  {t(`regions.${activeRegion.id}.recommendation`)}
                 </p>
                 <div className="mt-6 inline-flex rounded-lg bg-[#FF7A00] px-4 py-3 text-sm font-semibold text-black">
                   {activeRegion.car}

@@ -6,6 +6,11 @@ export async function listBookings() {
   return prisma.booking.findMany({
     include: {
       car: true,
+      addonSelections: {
+        include: {
+          addon: true,
+        },
+      },
     },
     orderBy: {
       createdAt: "desc",

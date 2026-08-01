@@ -2,10 +2,13 @@
 
 import { motion } from "framer-motion";
 import { Link } from "@/navigation";
+import { useTranslations } from "next-intl";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
 export function Hero() {
+  const t = useTranslations("Hero");
+
   return (
     <section className="relative flex min-h-screen items-end overflow-hidden px-4 pb-14 pt-28 sm:px-6 lg:px-8">
       <div
@@ -24,13 +27,13 @@ export function Hero() {
         className="relative z-10 mx-auto w-full max-w-7xl"
       >
         <p className="text-sm font-medium uppercase tracking-[0.28em] text-[#FF9A3D]">
-          Rentaro Armenia
+          {t("badge")}
         </p>
         <h1 className="mt-5 max-w-4xl text-4xl font-semibold leading-[1.05] sm:text-6xl lg:text-7xl">
-          Армения начинается там, где вы заглушили мотор.
+          {t("title")}
         </h1>
         <p className="mt-6 max-w-xl text-lg leading-8 text-white/82 sm:text-xl">
-          Свобода передвижения на ваших условиях.
+          {t("subtitle")}
         </p>
         <motion.div
           whileHover={{ scale: 1.03 }}
@@ -42,7 +45,7 @@ export function Hero() {
             href="/cars"
             className="rounded-lg bg-[#FF7A00] px-6 py-4 text-sm font-semibold text-black shadow-[0_18px_55px_rgba(255,122,0,0.28)] transition-colors hover:bg-[#ff9026]"
           >
-            Выбрать автомобиль
+            {t("cta")}
           </Link>
         </motion.div>
       </motion.div>
