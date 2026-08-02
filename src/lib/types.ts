@@ -14,11 +14,16 @@ export interface SeasonalRate {
   startDate: Date | string;
   endDate: Date | string;
   pricePerDay?: number;
-  priceAMD: number;
+  priceAMD?: number;
   priceUSD?: number;
   priceRUB?: number;
-  priority: number;
+  priority?: number;
 }
+
+export type SeasonalRateInput = Omit<SeasonalRate, "id" | "carId"> & {
+  id?: string;
+  carId?: string;
+};
 
 export type Currency = "AMD" | "USD" | "RUB";
 
@@ -30,8 +35,8 @@ export interface Car {
   model: string;
   year: number;
   priceAMD: number;
-  priceUSD?: number;
-  priceRUB?: number;
+  priceUSD: number;
+  priceRUB: number;
   quantity: number;
   seats: number;
   engine?: string | null;
@@ -39,8 +44,9 @@ export interface Car {
   createdAt?: Date | string;
 
   // Связи
-  seasonalRate?: SeasonalRate[];
+  seasonalRates?: SeasonalRate[];
   bookings?: Array<{ startDate: string | Date; endDate: string | Date }>;
+  images?: Image[];
 
   // Enums и JSON
   fuel?: string | null;

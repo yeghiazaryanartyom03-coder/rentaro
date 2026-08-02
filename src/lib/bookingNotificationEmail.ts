@@ -1,3 +1,5 @@
+import axios from "axios";
+
 type BookingNotificationCar = {
   brand: string;
   model: string;
@@ -129,27 +131,27 @@ export async function sendBookingNotificationEmail(booking: BookingNotificationD
   const carName = `${booking.car.brand} ${booking.car.model}`;
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
+  await axios.post(
+    "https://api.resend.com/emails",
+    {
+      from,
+      to: BOOKING_NOTIFICATION_EMAIL,
+      reply_to: booking.email,
+      subject: `New booking: ${carName}`,
+      text: formatBookingText(booking),
+      html: formatBookingHtml(booking),
+    },
+    {
       headers: {
         Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        from,
-        to: BOOKING_NOTIFICATION_EMAIL,
-        reply_to: booking.email,
-        subject: `New booking: ${carName}`,
-        text: formatBookingText(booking),
-        html: formatBookingHtml(booking),
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("Failed to send booking notification email:", errorText);
     }
-  } catch (error) {
+  );
+} catch (error) {
+  if (axios.isAxiosError(error) && error.response) {
+    console.error("Failed to send booking notification email:", error.response.data);
+  } else {
     console.error("Failed to send booking notification email:", error);
   }
+}
 }

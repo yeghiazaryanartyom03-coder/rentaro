@@ -46,7 +46,7 @@ model Car {
   createdAt   DateTime  @default(now())
   images      Image[]
   bookings    Booking[]
-  seasonalRate SeasonalRate[]  
+  seasonalRates SeasonalRate[]  
 
   fuel        FuelType?    // Было String?, стало Enum
   body        BodyType     // Было String, стало Enum
@@ -119,15 +119,15 @@ model BookingAddon {
 
 model SeasonalRate {
   id          String   @id @default(cuid())
-  carId       String   // ID объекта (автомобиля / помещения)
+  carId       String
   car         Car      @relation(fields: [carId], references: [id])
-  name        String   // Название сезона (например: "Высокий сезон / Лето")
+  name        String
   startDate   DateTime
   endDate     DateTime
-  priceAMD    Int
-  priceUSD    Int
-  priceRUB    Int
-  priority    Int      @default(1) // Чем выше число, тем приоритетнее тариф при совпадении дат
+  priceAMD    Int      @default(0)
+  priceUSD    Int      @default(0)
+  priceRUB    Int      @default(0)
+  priority    Int      @default(1)
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

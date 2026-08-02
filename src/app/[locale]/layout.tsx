@@ -1,6 +1,6 @@
 // src/app/[locale]/layout.tsx
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Manrope } from "next/font/google";
 import { SiteNav } from "./components/SiteNav";
 import "./globals.css"; 
 import { Toaster } from "sonner";
@@ -11,13 +11,8 @@ import { locales } from "@/navigation";
 
 import { CurrencyProvider } from "@/app/[locale]/context/CurrencyContext";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const manrope = Manrope({
+  variable: "--font-manrope",
   subsets: ["latin"],
 });
 
@@ -44,9 +39,9 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${manrope.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#0B0B0B] text-white">
+      <body className={`min-h-full bg-[#0B0B0B] text-white ${manrope.className}`}>
         <NextIntlClientProvider messages={messages} locale={locale}>
           {/* 2. Оборачиваем в CurrencyProvider, чтобы контекст был доступен везде */}
           <CurrencyProvider>

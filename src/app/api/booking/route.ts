@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
 import { sendBookingNotificationEmail } from "@/lib/bookingNotificationEmail";
+import { calculateBookingPrice } from "@/lib/pricing";
 import type { CreateBookingRequestBody } from "@/lib/types";
 
 export async function POST(req: Request) {
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
                 year: true,
                 quantity: true,
                 priceAMD: true,
+                seasonalRate: true,
             },
         });
 
@@ -128,7 +130,13 @@ export async function POST(req: Request) {
         }, 0);
 
         // 4. Расчёт итоговой суммы
-        const totalPrice = rentalDays * car.priceAMD + addonsTotalPrice;
+        const priceCalculation = calculateBookingPrice({
+            basePricePerDay: car.priceAMD,
+            startDate: parsedStartDate,
+            endDate: parsedEndDate,
+            seasonalRates: car.seasonalRate,
+        });
+        const totalPrice = priceCalculation.totalPrice + addonsTotalPrice;
 
         // 5. Создание бронирования с учётом цены и доп. услуг
         const booking = await prisma.booking.create({

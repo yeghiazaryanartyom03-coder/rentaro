@@ -7,37 +7,54 @@ import {
   SeasonalRate
 } from "@/lib/types";
 
+function resolveSeasonalRatePrice(
+  rate: SeasonalRate,
+  currency: Currency,
+  fallback: number,
+): number {
+  if (typeof rate.pricePerDay === "number" && Number.isFinite(rate.pricePerDay)) {
+    return rate.pricePerDay;
+  }
+
+  const currencyKey = `price${currency}` as keyof SeasonalRate;
+  const currencyValue = rate[currencyKey];
+
+  if (typeof currencyValue === "number" && Number.isFinite(currencyValue)) {
+    return currencyValue;
+  }
+
+  return fallback;
+}
+
 export function getDailyPrice(
   date: Date,
   car: Car,
-  currency: Currency = "AMD"
+  currency: Currency = "AMD",
 ): { price: number; isSeasonal: boolean; rateName?: string } {
   const targetTime = new Date(date).setHours(0, 0, 0, 0);
 
-  // Находим все сезонные тарифы, перекрывающие эту дату
-  const activeRates = (car.seasonalRate || []).filter((rate) => {
+  const activeRates = (car.seasonalRates || []).filter((rate) => {
     const start = new Date(rate.startDate).setHours(0, 0, 0, 0);
     const end = new Date(rate.endDate).setHours(23, 59, 59, 999);
     return targetTime >= start && targetTime <= end;
   });
 
   if (activeRates.length > 0) {
-    // Сортируем по приоритету (наивысший приоритет — первый)
-    activeRates.sort((a, b) => b.priority - a.priority);
+    activeRates.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
     const topRate = activeRates[0];
+    const basePriceKey = `price${currency}` as keyof Car;
+    const fallback = Number((car[basePriceKey] as number | undefined) ?? 0);
 
-    const priceKey = `price${currency}` as keyof SeasonalRate;
     return {
-      price: (topRate[priceKey] as number) || 0,
+      price: resolveSeasonalRatePrice(topRate, currency, fallback),
       isSeasonal: true,
       rateName: topRate.name,
     };
   }
 
-  // Базовая цена авто, если сезонного тарифа нет
   const basePriceKey = `price${currency}` as keyof Car;
   return {
-    price: (car[basePriceKey] as number) || 0,
+    price: Number((car[basePriceKey] as number | undefined) ?? 0),
     isSeasonal: false,
   };
 }
@@ -68,12 +85,13 @@ export function calculateBookingPrice(
     });
 
     if (activeRates.length > 0) {
-      activeRates.sort((a, b) => b.priority - a.priority);
+      activeRates.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
       const topRate = activeRates[0];
+      const price = resolveSeasonalRatePrice(topRate, "AMD", basePricePerDay);
       days.push({
         date: new Date(current),
         name: topRate.name,
-        price: topRate.priceAMD,
+        price,
         isSeasonal: true,
       });
     } else {

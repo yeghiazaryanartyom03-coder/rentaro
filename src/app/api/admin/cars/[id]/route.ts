@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
 import { isAdminRequest } from "@/lib/adminAuth";
@@ -5,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import fs from "fs/promises";
 import path from "path";
 import { isBodyType, isFuelType, isGearboxType } from "@/lib/carFields";
-import type { BodyType, FuelType, GearboxType, LocalizedField } from "@/lib/types";
+import type { BodyType, FuelType, GearboxType, LocalizedField, SeasonalRate } from "@/lib/types";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -19,9 +20,8 @@ function getFileExtension(fileName: string) {
 function buildSafeFileName(fileName: string) {
   const extension = getFileExtension(fileName);
   const baseName = path.basename(fileName, extension).replace(/[^a-zA-Z0-9_-]/g, "-");
-  const timestamp = Date.now();
-  const randomSuffix = Math.random().toString(36).slice(2, 8);
-  return `${baseName || "image"}-${timestamp}-${randomSuffix}${extension}`;
+  const uniqueSuffix = randomUUID().slice(0, 8);
+  return `${baseName || "image"}-${uniqueSuffix}${extension}`;
 }
 
 function parseLocalizedField(value: FormDataEntryValue | null) {
@@ -49,6 +49,36 @@ function parseLocalizedField(value: FormDataEntryValue | null) {
     };
   } catch {
     return null;
+  }
+}
+
+function parseSeasonalRates(value: FormDataEntryValue | null) {
+  if (!value) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(value.toString()) as unknown;
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.filter((item): item is SeasonalRate => {
+      if (!item || typeof item !== "object") {
+        return false;
+      }
+
+      const rate = item as Partial<SeasonalRate> & Record<string, unknown>;
+      return (
+        typeof rate.name === "string" &&
+        typeof rate.startDate === "string" &&
+        typeof rate.endDate === "string" &&
+        typeof rate.pricePerDay === "number"
+      );
+    });
+  } catch {
+    return [];
   }
 }
 
@@ -80,6 +110,7 @@ export async function PATCH(
     const files = formData.getAll("images").filter((value): value is File => value instanceof File);
     const color = parseLocalizedField(formData.get("color"));
     const description = parseLocalizedField(formData.get("description"));
+    const seasonalRates = parseSeasonalRates(formData.get("seasonalRates"));
 
     if (
       !brand ||
@@ -112,6 +143,38 @@ export async function PATCH(
     const gearbox: GearboxType = isGearboxType(gearboxValue) ? gearboxValue : "MANUAL";
     const body: BodyType = isBodyType(bodyValue) ? bodyValue : "SEDAN";
 
+    const normalizedSeasonalRates = seasonalRates.map((rate) => {
+      const parsedStartDate = new Date(rate.startDate);
+      const parsedEndDate = new Date(rate.endDate);
+      const pricePerDay = Number(rate.pricePerDay ?? 0);
+
+      return {
+        name: rate.name.trim(),
+        startDate: parsedStartDate,
+        endDate: parsedEndDate,
+        pricePerDay,
+        priceAMD: pricePerDay,
+        priceUSD: pricePerDay,
+        priceRUB: pricePerDay,
+        priority: 1,
+      };
+    });
+
+    const hasInvalidSeasonalRate = normalizedSeasonalRates.some((rate) => {
+      return (
+        !rate.name ||
+        !Number.isFinite(rate.pricePerDay) ||
+        rate.pricePerDay <= 0 ||
+        Number.isNaN(rate.startDate.getTime()) ||
+        Number.isNaN(rate.endDate.getTime()) ||
+        rate.startDate >= rate.endDate
+      );
+    });
+
+    if (hasInvalidSeasonalRate) {
+      return apiError("Проверьте сезонные тарифы", 400);
+    }
+
     await fs.mkdir(UPLOAD_DIR, { recursive: true });
 
     const uploadedImagePaths: Array<{ url: string }> = [];
@@ -134,35 +197,49 @@ export async function PATCH(
       uploadedImagePaths.push({ url: `/cars/${safeFileName}` });
     }
 
-    const car = await prisma.car.update({
-      where: { id: carId },
-      data: {
-        brand,
-        model,
-        year,
-        priceAMD,
-        priceUSD,
-        priceRUB,
-        fuel,
-        gearbox,
-        body,
-        color,
-        engine,
-        horsePower,
-        quantity,
-        description,
-        seats,
-        ...(uploadedImagePaths.length > 0
-          ? {
-              images: {
-                create: uploadedImagePaths,
-              },
-            }
-          : {}),
-      },
-      include: {
-        images: true,
-      },
+    const car = await prisma.$transaction(async (tx) => {
+      await tx.seasonalRate.deleteMany({ where: { carId } });
+
+      const updatedCar = await tx.car.update({
+        where: { id: carId },
+        data: {
+          brand,
+          model,
+          year,
+          priceAMD,
+          priceUSD,
+          priceRUB,
+          fuel,
+          gearbox,
+          body,
+          color,
+          engine,
+          horsePower,
+          quantity,
+          description,
+          seats,
+          ...(uploadedImagePaths.length > 0
+            ? {
+                images: {
+                  create: uploadedImagePaths,
+                },
+              }
+            : {}),
+          ...(normalizedSeasonalRates.length > 0
+            ? {
+                seasonalRate: {
+                  create: normalizedSeasonalRates,
+                },
+              }
+            : {}),
+        },
+        include: {
+          images: true,
+          seasonalRate: true,
+        },
+      });
+
+      return updatedCar;
     });
 
     return NextResponse.json(car);
@@ -195,7 +272,6 @@ export async function DELETE(
 
       // Если это внешняя ссылка (из интернета/гугла), просто пропускаем её
       if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
-        console.log("Внешняя ссылка, файл на диске отсутствует:", imageUrl);
         continue;
       }
 
@@ -205,7 +281,6 @@ export async function DELETE(
         
         // Удаляем файл с жесткого диска
         await fs.unlink(filePath);
-        console.log(`Файл успешно удален с диска: ${filePath}`);
       } catch (fileError) {
         // Кастуем к типу ошибок Node.js filesystem, чтобы линтер не ругался на .code
         const error = fileError as NodeJS.ErrnoException;

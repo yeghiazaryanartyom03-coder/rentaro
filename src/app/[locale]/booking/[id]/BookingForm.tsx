@@ -145,7 +145,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
       basePricePerDay: car.priceAMD || 0,
       startDate: new Date(formData.pickupDate),
       endDate: new Date(formData.returnDate),
-      seasonalRates: car.seasonalRate || [],
+      seasonalRates: car.seasonalRates || [],
     });
   }, [
     formData.pickupDate,
@@ -153,7 +153,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
     rentalDays,
     dateError,
     car.priceAMD,
-    car.seasonalRate,
+    car.seasonalRates,
   ]);
 
   // Расчет итоговой суммы: Тарифы машины + Дополнительные услуги

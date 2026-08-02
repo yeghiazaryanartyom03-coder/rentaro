@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
@@ -5,7 +6,7 @@ import { apiError } from "@/lib/apiError";
 import { isAdminRequest } from "@/lib/adminAuth";
 import { createCar } from "@/lib/carService";
 import { isBodyType, isFuelType, isGearboxType } from "@/lib/carFields";
-import type { BodyType, FuelType, GearboxType, LocalizedField } from "@/lib/types";
+import type { BodyType, FuelType, GearboxType, LocalizedField, SeasonalRate } from "@/lib/types";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -19,9 +20,8 @@ function getFileExtension(fileName: string) {
 function buildSafeFileName(fileName: string) {
   const extension = getFileExtension(fileName);
   const baseName = path.basename(fileName, extension).replace(/[^a-zA-Z0-9_-]/g, "-");
-  const timestamp = Date.now();
-  const randomSuffix = Math.random().toString(36).slice(2, 8);
-  return `${baseName || "image"}-${timestamp}-${randomSuffix}${extension}`;
+  const uniqueSuffix = randomUUID().slice(0, 8);
+  return `${baseName || "image"}-${uniqueSuffix}${extension}`;
 }
 
 function parseLocalizedField(value: FormDataEntryValue | null) {
@@ -52,6 +52,36 @@ function parseLocalizedField(value: FormDataEntryValue | null) {
   }
 }
 
+function parseSeasonalRates(value: FormDataEntryValue | null) {
+  if (!value) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(value.toString()) as unknown;
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.filter((item): item is SeasonalRate => {
+      if (!item || typeof item !== "object") {
+        return false;
+      }
+
+      const rate = item as Partial<SeasonalRate> & Record<string, unknown>;
+      return (
+        typeof rate.name === "string" &&
+        typeof rate.startDate === "string" &&
+        typeof rate.endDate === "string" &&
+        typeof rate.pricePerDay === "number"
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function POST(request: Request) {
   try {
     if (!(await isAdminRequest())) {
@@ -75,6 +105,7 @@ export async function POST(request: Request) {
     const files = formData.getAll("images").filter((value): value is File => value instanceof File);
     const color = parseLocalizedField(formData.get("color"));
     const description = parseLocalizedField(formData.get("description"));
+    const seasonalRates = parseSeasonalRates(formData.get("seasonalRates"));
 
     if (
       !brand ||
@@ -97,6 +128,38 @@ export async function POST(request: Request) {
     const fuel: FuelType | null = fuelValue && isFuelType(fuelValue) ? fuelValue : null;
     const gearbox: GearboxType = isGearboxType(gearboxValue) ? gearboxValue : "MANUAL";
     const body: BodyType = isBodyType(bodyValue) ? bodyValue : "SEDAN";
+
+    const normalizedSeasonalRates = seasonalRates.map((rate) => {
+      const parsedStartDate = new Date(rate.startDate);
+      const parsedEndDate = new Date(rate.endDate);
+      const pricePerDay = Number(rate.pricePerDay ?? 0);
+
+      return {
+        name: rate.name.trim(),
+        startDate: parsedStartDate,
+        endDate: parsedEndDate,
+        pricePerDay,
+        priceAMD: pricePerDay,
+        priceUSD: pricePerDay,
+        priceRUB: pricePerDay,
+        priority: 1,
+      };
+    });
+
+    const hasInvalidSeasonalRate = normalizedSeasonalRates.some((rate) => {
+      return (
+        !rate.name ||
+        !Number.isFinite(rate.pricePerDay) ||
+        rate.pricePerDay <= 0 ||
+        Number.isNaN(rate.startDate.getTime()) ||
+        Number.isNaN(rate.endDate.getTime()) ||
+        rate.startDate >= rate.endDate
+      );
+    });
+
+    if (hasInvalidSeasonalRate) {
+      return apiError("Проверьте сезонные тарифы", 400);
+    }
 
     await mkdir(UPLOAD_DIR, { recursive: true });
 
@@ -137,6 +200,7 @@ export async function POST(request: Request) {
       description,
       seats,
       images: uploadedImagePaths,
+      seasonalRates: normalizedSeasonalRates,
     });
 
     return NextResponse.json(car);

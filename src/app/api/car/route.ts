@@ -7,6 +7,7 @@ export async function GET(){
         const cars = await prisma.car.findMany({
             include: {
                 images: true,
+                seasonalRate: true,
             },
         })
         return NextResponse.json(cars)

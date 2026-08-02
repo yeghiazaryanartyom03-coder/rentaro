@@ -16,7 +16,6 @@ export function ImageDropzone({ files, onFilesChange }: ImageDropzoneProps) {
   );
 
   useEffect(() => {
-    console.log("ТРИГГЕР: useEffect сработал!");
     return () => {
       previewUrls.forEach((url) => URL.revokeObjectURL(url));
     };

@@ -21,6 +21,7 @@ export default async function BookingPage({ params }: Props) {
           },
         },
       },
+      seasonalRate: true,
     },
   });
 

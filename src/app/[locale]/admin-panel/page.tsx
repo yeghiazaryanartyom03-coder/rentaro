@@ -27,7 +27,38 @@ const addonLabels: Record<string, string> = {
   "addons.childSeat": "Детское кресло",
 };
 
-const emptyCarForm = {
+type SeasonalRateFormItem = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  priceAMD: string;
+  priceUSD: string;
+  priceRUB: string;
+};
+
+type CarFormState = {
+  id: string;
+  brand: string;
+  model: string;
+  year: string;
+  priceAMD: string;
+  priceUSD: string;
+  priceRUB: string;
+  fuel: string;
+  gearbox: string;
+  body: string;
+  color: { ru: string; en: string };
+  engine: string;
+  horsePower: string;
+  quantity: string;
+  description: { ru: string; en: string };
+  seats: string;
+  seasonalRates: SeasonalRateFormItem[];
+};
+
+const emptyCarForm: CarFormState = {
+  id: "",
   brand: "",
   model: "",
   year: "",
@@ -43,6 +74,7 @@ const emptyCarForm = {
   quantity: "",
   description: { ru: "", en: "" },
   seats: "",
+  seasonalRates: [],
 };
 
 export default function AdminPanel() {
@@ -62,13 +94,12 @@ export default function AdminPanel() {
 
   const [showCarForm, setShowCarForm] = useState(false);
   const [editingCarId, setEditingCarId] = useState<string | null>(null);
-  const [carForm, setCarForm] = useState(emptyCarForm);
+  const [carForm, setCarForm] = useState<CarFormState>(emptyCarForm);
 
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const [isSubmittingCar, setIsSubmittingCar] = useState(false);
 
   useEffect(() => {
-    console.log("ТРИГГЕР: useEffect сработал!");
     let isMounted = true;
 
     const fetchData = async () => {
@@ -166,10 +197,47 @@ export default function AdminPanel() {
     }
   };
 
+  const createSeasonalRateItem = (): SeasonalRateFormItem => ({
+    id: `season-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    name: "",
+    startDate: "",
+    endDate: "",
+    priceAMD: "",
+    priceUSD: "",
+    priceRUB: "",
+  });
+
   const resetCarForm = () => {
     setCarForm(emptyCarForm);
     setSelectedImages([]);
     setEditingCarId(null);
+  };
+
+  const handleAddSeasonalRate = () => {
+    setCarForm((prev) => ({
+      ...prev,
+      seasonalRates: [...prev.seasonalRates, createSeasonalRateItem()],
+    }));
+  };
+
+  const handleSeasonalRateChange = (
+    id: string,
+    field: keyof SeasonalRateFormItem,
+    value: string,
+  ) => {
+    setCarForm((prev) => ({
+      ...prev,
+      seasonalRates: prev.seasonalRates.map((rate) =>
+        rate.id === id ? { ...rate, [field]: value } : rate,
+      ),
+    }));
+  };
+
+  const handleRemoveSeasonalRate = (id: string) => {
+    setCarForm((prev) => ({
+      ...prev,
+      seasonalRates: prev.seasonalRates.filter((rate) => rate.id !== id),
+    }));
   };
 
   const handleAddCarClick = () => {
@@ -184,7 +252,21 @@ export default function AdminPanel() {
   };
 
   const handleEditCar = (car: Car) => {
+    const formatDateInputValue = (value?: Date | string | null) => {
+      if (!value) {
+        return "";
+      }
+
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) {
+        return "";
+      }
+
+      return date.toISOString().slice(0, 10);
+    };
+
     setCarForm({
+      id: car.id,
       brand: car.brand,
       model: car.model,
       year: String(car.year),
@@ -206,6 +288,15 @@ export default function AdminPanel() {
         en: getLocalizedFieldValue(car.description, "en"),
       },
       seats: car.seats ? String(car.seats) : "",
+      seasonalRates: (car.seasonalRates ?? []).map((rate, index) => ({
+        id: rate.id || `season-${index}`,
+        name: rate.name ?? "",
+        startDate: formatDateInputValue(rate.startDate),
+        endDate: formatDateInputValue(rate.endDate),
+        priceAMD: String(rate.priceAMD ?? rate.pricePerDay ?? 0),
+        priceUSD: String(rate.priceUSD ?? rate.pricePerDay ?? 0),
+        priceRUB: String(rate.priceRUB ?? rate.pricePerDay ?? 0),
+      })),
     });
     setSelectedImages([]);
     setEditingCarId(car.id);
@@ -220,6 +311,35 @@ export default function AdminPanel() {
   const handleSaveCar = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmittingCar(true);
+
+    const invalidSeasonalRate = carForm.seasonalRates.some((rate) => {
+      const priceAMD = Number(rate.priceAMD ?? 0);
+      const priceUSD = Number(rate.priceUSD ?? 0);
+      const priceRUB = Number(rate.priceRUB ?? 0);
+      const startDate = rate.startDate ? new Date(rate.startDate) : null;
+      const endDate = rate.endDate ? new Date(rate.endDate) : null;
+
+      return (
+        !rate.name.trim() ||
+        !rate.startDate ||
+        !rate.endDate ||
+        !Number.isFinite(priceAMD) ||
+        priceAMD <= 0 ||
+        !Number.isFinite(priceUSD) ||
+        priceUSD <= 0 ||
+        !Number.isFinite(priceRUB) ||
+        priceRUB <= 0 ||
+        !startDate ||
+        !endDate ||
+        startDate >= endDate
+      );
+    });
+
+    if (invalidSeasonalRate) {
+      toast.error("Проверьте сезонные тарифы: названия, даты и цены должны быть валидны");
+      setIsSubmittingCar(false);
+      return;
+    }
 
     try {
       const formData = new FormData();
@@ -245,6 +365,21 @@ export default function AdminPanel() {
       formData.append(
         "seats",
         carForm.seats ? String(Number(carForm.seats)) : "",
+      );
+      formData.append(
+        "seasonalRates",
+        JSON.stringify(
+          carForm.seasonalRates.map((rate) => ({
+            id: rate.id,
+            name: rate.name.trim(),
+            startDate: rate.startDate,
+            endDate: rate.endDate,
+            pricePerDay: Number(rate.priceAMD),
+            priceAMD: Number(rate.priceAMD),
+            priceUSD: Number(rate.priceUSD),
+            priceRUB: Number(rate.priceRUB),
+          })),
+        ),
       );
 
       selectedImages.forEach((file) => {
@@ -665,6 +800,129 @@ export default function AdminPanel() {
               required
             />
 
+            <div className="md:col-span-2 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Сезонные тарифы
+                  </p>
+                  <p className="mt-1 text-sm text-[#A3A3A3]">
+                    Добавляйте периоды с повышенной или специальной дневной ценой.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddSeasonalRate}
+                  className="flex h-10 items-center justify-center rounded-lg border border-[#FF7A00]/40 bg-[#FF7A00]/10 px-3 text-sm font-semibold text-[#FFB36B] transition hover:border-[#FF7A00] hover:bg-[#FF7A00]/20"
+                >
+                  + Добавить сезон
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {carForm.seasonalRates.map((rate) => (
+                  <div
+                    key={rate.id}
+                    className="rounded-lg border border-[#2A2A2A] bg-[#171717] p-3"
+                  >
+                    <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+                      <div className="flex-1">
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          Название сезона
+                        </label>
+                        <input
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={rate.name}
+                          onChange={(event) =>
+                            handleSeasonalRateChange(rate.id, "name", event.target.value)
+                          }
+                          placeholder="Например: Летний пик"
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          Начало
+                        </label>
+                        <input
+                          type="date"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
+                          value={rate.startDate}
+                          onChange={(event) =>
+                            handleSeasonalRateChange(rate.id, "startDate", event.target.value)
+                          }
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          Окончание
+                        </label>
+                        <input
+                          type="date"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
+                          value={rate.endDate}
+                          onChange={(event) =>
+                            handleSeasonalRateChange(rate.id, "endDate", event.target.value)
+                          }
+                        />
+                      </div>
+                      <div className="w-full lg:max-w-24">
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          AMD
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={rate.priceAMD}
+                          onChange={(event) =>
+                            handleSeasonalRateChange(rate.id, "priceAMD", event.target.value)
+                          }
+                          placeholder="0"
+                        />
+                      </div>
+                      <div className="w-full lg:max-w-24">
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          USD
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={rate.priceUSD}
+                          onChange={(event) =>
+                            handleSeasonalRateChange(rate.id, "priceUSD", event.target.value)
+                          }
+                          placeholder="0"
+                        />
+                      </div>
+                      <div className="w-full lg:max-w-24">
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          RUB
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={rate.priceRUB}
+                          onChange={(event) =>
+                            handleSeasonalRateChange(rate.id, "priceRUB", event.target.value)
+                          }
+                          placeholder="0"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSeasonalRate(rate.id)}
+                        className="flex h-11 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
+                      >
+                        Удалить
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <ImageDropzone
               files={selectedImages}
               onFilesChange={setSelectedImages}
@@ -697,48 +955,83 @@ export default function AdminPanel() {
       </section>
 
       <section className="rounded-lg border border-[#2A2A2A] bg-[#171717] p-5">
-        <h2 className="text-xl font-semibold text-white">Список автомобилей</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {cars.map((car) => (
-            <div
-              key={car.id}
-              className="rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] p-4"
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-xl font-semibold text-white">Список автомобилей</h2>
+            <p className="mt-1 text-sm text-[#A3A3A3]">
+              Всего автомобилей: {cars.length}
+            </p>
+          </div>
+          {cars.length > 0 && (
+            <button
+              onClick={handleAddCarClick}
+              className="flex h-11 items-center justify-center rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-4 text-sm font-semibold text-white transition hover:border-[#FF7A00] hover:text-[#FF7A00]"
+              type="button"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-lg font-semibold text-white">
-                    {car.brand} {car.model}
-                  </p>
-                  <p className="mt-1 text-sm text-[#A3A3A3]">
-                    {car.year} • {getLocalizedFieldValue(car.color, "ru")}
-                  </p>
-                  <p className="mt-3 text-sm text-[#D4D4D4]">
-                    Цена: {car.priceAMD} AMD
-                  </p>
-                  <p className="mt-1 text-sm text-[#D4D4D4]">
-                    В наличии: {car.quantity}
-                  </p>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <button
-                    onClick={() => handleEditCar(car)}
-                    className="flex h-10 items-center justify-center rounded-lg border border-[#FF7A00]/40 bg-[#FF7A00]/10 px-3 text-sm font-semibold text-[#FFB36B] transition hover:border-[#FF7A00] hover:bg-[#FF7A00]/20"
-                    type="button"
-                  >
-                    Редактировать
-                  </button>
-                  <button
-                    onClick={() => handleDeleteCar(car)}
-                    className="flex h-10 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
-                    type="button"
-                  >
-                    Удалить
-                  </button>
+              Добавить автомобиль
+            </button>
+          )}
+        </div>
+
+        {cars.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-dashed border-[#2A2A2A] bg-[#0B0B0B] px-6 py-10 text-center">
+            <p className="text-lg font-semibold text-white">
+              Автомобили пока не добавлены
+            </p>
+            <p className="mt-2 text-sm text-[#A3A3A3]">
+              Добавьте первый автомобиль, чтобы он появился в каталоге и стал доступен для бронирования.
+            </p>
+            <button
+              onClick={handleAddCarClick}
+              className="mt-5 flex h-11 items-center justify-center rounded-lg bg-[#FF7A00] px-4 text-sm font-semibold text-black transition hover:bg-[#ff8f26]"
+              type="button"
+            >
+              Добавить автомобиль
+            </button>
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {cars.map((car) => (
+              <div
+                key={car.id}
+                className="rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-lg font-semibold text-white">
+                      {car.brand} {car.model}
+                    </p>
+                    <p className="mt-1 text-sm text-[#A3A3A3]">
+                      {car.year} • {getLocalizedFieldValue(car.color, "ru")}
+                    </p>
+                    <p className="mt-3 text-sm text-[#D4D4D4]">
+                      Цена: {car.priceAMD} AMD
+                    </p>
+                    <p className="mt-1 text-sm text-[#D4D4D4]">
+                      В наличии: {car.quantity}
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <button
+                      onClick={() => handleEditCar(car)}
+                      className="flex h-10 items-center justify-center rounded-lg border border-[#FF7A00]/40 bg-[#FF7A00]/10 px-3 text-sm font-semibold text-[#FFB36B] transition hover:border-[#FF7A00] hover:bg-[#FF7A00]/20"
+                      type="button"
+                    >
+                      Редактировать
+                    </button>
+                    <button
+                      onClick={() => handleDeleteCar(car)}
+                      className="flex h-10 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
+                      type="button"
+                    >
+                      Удалить
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {bookings.length === 0 ? (
