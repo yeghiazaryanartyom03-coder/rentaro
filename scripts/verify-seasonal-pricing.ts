@@ -34,7 +34,7 @@ const car: Car = {
 };
 
 const dailyPrice = getDailyPrice(new Date("2026-07-10"), car, "USD");
-assert.equal(dailyPrice.price, 1400, "Seasonal price should be used for matching dates");
+assert.equal(dailyPrice.price, 1300, "Seasonal price should use the requested currency");
 assert.equal(dailyPrice.isSeasonal, true);
 
 const bookingPrice = calculateBookingPrice({
@@ -44,8 +44,8 @@ const bookingPrice = calculateBookingPrice({
   seasonalRates: [seasonalRate],
 });
 
-assert.equal(bookingPrice.totalPrice, 1400, "Booking total should use the seasonal price");
-assert.equal(bookingPrice.breakdown[0]?.pricePerDay, 1400);
+assert.equal(bookingPrice.totalPrice, 1200, "Booking total should use the AMD seasonal price");
+assert.equal(bookingPrice.breakdown[0]?.pricePerDay, 1200);
 assert.equal(bookingPrice.hasSeasonalRateApplied, true);
 
 console.log("Seasonal pricing regression check passed");

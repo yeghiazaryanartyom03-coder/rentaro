@@ -25,6 +25,17 @@ export type SeasonalRateInput = Omit<SeasonalRate, "id" | "carId"> & {
   carId?: string;
 };
 
+export type CarAddonInput = {
+  id?: string;
+  slug: string;
+  labelKey: string;
+  descKey?: string | null;
+  priceAMD: number;
+  priceUSD: number;
+  priceRUB: number;
+  isAvailable: boolean;
+};
+
 export type Currency = "AMD" | "USD" | "RUB";
 
 import { Prisma } from "@prisma/client";
@@ -47,6 +58,7 @@ export interface Car {
   seasonalRates?: SeasonalRate[];
   bookings?: Array<{ startDate: string | Date; endDate: string | Date }>;
   images?: Image[];
+  addons?: Addon[];
 
   // Enums и JSON
   fuel?: string | null;
@@ -89,10 +101,14 @@ export interface Booking {
 
 export interface Addon {
   id: string;
+  carId?: string | null;
   slug: string;
   labelKey: string;
   descKey?: string | null;
-  pricePerDay: number;
+  priceAMD: number;
+  priceUSD: number;
+  priceRUB: number;
+  pricePerDay?: number;
   isAvailable: boolean;
   createdAt?: Date | string;
   updatedAt?: Date | string;

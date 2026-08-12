@@ -2,8 +2,15 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, startTransition } from 'react';
+import { type Currency } from '@/lib/types';
 
-export type CurrencyType = 'USD' | 'AMD' | 'RUB';
+export type CurrencyType = Currency;
+
+const currencies: readonly CurrencyType[] = ['USD', 'AMD', 'RUB'];
+
+function isCurrency(value: string | null): value is CurrencyType {
+  return currencies.includes(value as CurrencyType);
+}
 
 interface CurrencyContextType {
   currency: CurrencyType;
@@ -18,8 +25,8 @@ export const CurrencyProvider = ({ children }: { children: React.ReactNode }) =>
 
   // Исправленный эффект с использованием startTransition
   useEffect(() => {
-    const savedCurrency = localStorage.getItem('rentaro_currency') as CurrencyType;
-    if (savedCurrency) {
+    const savedCurrency = localStorage.getItem('rentaro_currency');
+    if (isCurrency(savedCurrency)) {
       startTransition(() => {
         setCurrency(savedCurrency);
       });

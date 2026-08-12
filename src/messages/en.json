@@ -1,21 +1,64 @@
 {
-  "AboutPage": {
-    "badge": "About us",
-    "title": "Premium car rental with clear service",
-    "description": "We help you quickly find a car for city trips, business meetings, and travel. We focus on a well-maintained fleet, transparent pricing, and support at every stage of your rental.",
-    "supportTitle": "24/7",
-    "supportDesc": "always online",
-    "cleanTitle": "Clean",
-    "cleanDesc": "ready cars",
-    "fastTitle": "Fast",
-    "fastDesc": "booking"
+  "Nav": {
+    "home": "Home page",
+    "cars": "Cars",
+    "about": "About us",
+    "terms": "Terms and conditions"
   },
-  "ContactPage": {
-    "badge": "Contact",
-    "title": "Need a car today?",
-    "description": "Write to us, and we will find the right car, delivery conditions, and pickup time.",
+
+  "AboutPage": {
+    "metaTitle": "About Us — Rentaro (2026)",
+    "badge": "2026 — A New Era of Car Rental",
+    "title": "We built a service we are truly proud of",
+    "lead": "Launching Rentaro in 2026, our main goal was to completely reimagine the car rental experience. No friction, no hidden fees, and absolute respect for your time.",
+    "stats": {
+      "year": "2026",
+      "yearLabel": "Year founded",
+      "support": "24/7",
+      "supportLabel": "Live support",
+      "transparency": "100%",
+      "transparencyLabel": "Price transparency",
+      "care": "101%",
+      "careLabel": "Customer dedication"
+    },
+    "storyTitle": "Why 2026?",
+    "storyP1": "We started with a clean slate. We don't have an outdated fleet, hidden fees, or legacy service mindsets. Launching in 2026, we know exactly what a modern driver values: booking a vehicle in just a few clicks, stepping into a spotlessly clean car, and feeling completely supported throughout the journey.",
+    "storyP2": "As a brand that just opened its doors, every single customer means everything to us. We aren't just renting out cars — we are building trust and earning a reputation we take personal pride in.",
+    "principlesTitle": "Our Core Principles",
+    "principles": {
+      "p1Title": "Uncompromised Cleanliness",
+      "p1Desc": "Every vehicle undergoes thorough detailing, sanitization, and technical inspection prior to handover.",
+      "p2Title": "Total Transparency",
+      "p2Desc": "Clear rental agreements with zero hidden costs or fine print surprises when returning the car.",
+      "p3Title": "24/7 Dedicated Support",
+      "p3Desc": "Our team is always online to assist with routes, answer questions, or solve any issues on the road instantly.",
+      "p4Title": "Speed & Frictionless Experience",
+      "p4Desc": "Streamlined booking, minimal paperwork, and modern payment methods designed to save your precious time."
+    }
+  },
+  "Footer": {
+    "description": "Convenient and reliable car rental. Transparent terms, premium service, and full insurance.",
+    "ratingSubtext": "Rating 4.9 / 5 based on 250+ reviews",
+    "navTitle": "Navigation",
+    "nav": {
+      "home": "Home",
+      "fleet": "Fleet",
+      "terms": "Rental terms",
+      "services": "Services & rates",
+      "about": "About us"
+    },
+    "clientsTitle": "For Clients",
+    "clients": {
+      "insurance": "Insurance & deposit",
+      "delivery": "Airport delivery",
+      "privacy": "Privacy policy"
+    },
+    "contactsTitle": "Contacts",
     "phoneLabel": "Phone",
-    "emailLabel": "Email"
+    "emailLabel": "Email",
+    "copyright": "All rights reserved.",
+    "offer": "Public offer",
+    "privacyLink": "Privacy"
   },
   "TermsPage": {
     "badge": "Terms and conditions",
@@ -114,15 +157,15 @@
           "At the Georgian-Armenian border, the renter must independently purchase Georgian compulsory insurance costing 6,000 AMD.",
           "Off-road driving is strictly forbidden. If the GPS tracker records driving off public roads, the security deposit will be withheld in full.",
           "In the event of a puncture or damage to a tire, the client must independently install the spare wheel, have the damaged tire repaired at a workshop, and return it to its place.",
-          "In case of technical issues, the driver must stop immediately and contact support. Moving the car without the permission of an Express Car representative is prohibited.",
-          "In case of a breakdown in Georgia, after coordination with an Express Car representative, the client repairs the vehicle at their own expense on-site. The cost of the repair is compensated upon return with an official receipt."
+          "In case of technical issues, the driver must stop immediately and contact support. Moving the car without the permission of a Rentaro representative is prohibited.",
+          "In case of a breakdown in Georgia, after coordination with a Rentaro representative, the client repairs the vehicle at their own expense on-site. The cost of the repair is compensated upon return with an official receipt."
         ]
       },
       {
         "title": "Dispute resolution",
         "items": [
           "All disputes between the client and the company are resolved through negotiations or in court in accordance with the legislation of the Republic of Armenia.",
-          "Any disagreements must be settled directly between the renter and an Express Car representative or in the presence of the police.",
+          "Any disagreements must be settled directly between the renter and a Rentaro representative or in the presence of the police.",
           "Brokerage companies, travel agencies, and other partners through whom the booking was made have no right to interfere in conflicts.",
           "The vehicle is allowed to be washed only at standard manual car wash stations. Automatic and self-service car washes are prohibited.",
           "If the rental agent detects traces of poor-quality self-washing, the entire deposit will be withheld from the renter.",
@@ -149,7 +192,7 @@
           "An extension is valid only after written confirmation from the company and provided that additional days are paid within 24 hours from confirmation, but strictly before the current contract expires.",
           "The extension cost is calculated according to the current company price list.",
           "If the client does not pay for the extension on time, penalties for late car return will apply.",
-          "After payment, the new documents will be prepared and available at the company's office. Express Car is not responsible for the consequences if the client does not pick up the documents in time."
+          "After payment, the new documents will be prepared and available at the company's office. Rentaro is not responsible for the consequences if the client does not pick up the documents in time."
         ]
       },
       {
@@ -205,6 +248,22 @@
       "fuel": "Fuel",
       "gearbox": "Transmission",
       "seats": "Seats"
+    },
+    "filters": "Filters",
+    "filterModalTitle": "Filter Vehicles",
+    "bodyType": "Body Type",
+    "pricePerDay": "Price per day",
+    "all": "All",
+    "any": "Any",
+    "resetAll": "Reset all",
+    "resetFilters": "Reset filters",
+    "showResults": "Show ({count})",
+    "notFound": "No cars match your filter criteria",
+    "sortOptions": {
+      "default": "Sort by: Default",
+      "priceAsc": "Price: Low to High",
+      "priceDesc": "Price: High to Low",
+      "newest": "Newest First"
     }
   },
   "Hero": {
@@ -238,28 +297,28 @@
     "regions": {
       "yerevan": {
         "name": "Yerevan",
-        "label": "City rhythm",
-        "recommendation": "A premium sedan is ideal for Yerevan: comfortable, quiet, and convenient for heavy city traffic."
+        "label": "City Drive & Prestige",
+        "recommendation": "BMW M5 Competition is ideal for Yerevan: high-performance power, prestige, and ultimate comfort for city driving."
       },
       "sevan": {
         "name": "Sevan",
-        "label": "Lake and highway",
-        "recommendation": "For the road to Sevan, it's better to choose a spacious SUV: confident seating position, power reserve, and plenty of luggage space."
+        "label": "Convertible & Lake Breeze",
+        "recommendation": "Mazda MX-5 Miata was made for the scenic drive to Sevan: a lightweight convertible roadster to enjoy the fresh lake breeze and twisty roads."
       },
       "tatev": {
         "name": "Tatev",
-        "label": "Mountains and switchbacks",
-        "recommendation": "For the mountains of Tatev, it is better to choose an SUV: high ground clearance, four-wheel drive, and peace of mind on a long route."
+        "label": "Mountains & Peaks",
+        "recommendation": "Mercedes-AMG G63 is unbeatable for Tatev's mountain serpentines: legendary AWD, high ground clearance, and raw V8 power at altitude."
       },
       "dilijan": {
         "name": "Dilijan",
-        "label": "Forest roads",
-        "recommendation": "A dynamic crossover is suitable for Dilijan: it is comfortable on the highway and feels confident on corners."
+        "label": "Forest Roads",
+        "recommendation": "Mustang Mach-E is perfect for Dilijan's winding forest routes: a high-tech, quiet, and responsive electric crossover."
       },
       "gyumri": {
         "name": "Gyumri",
-        "label": "Northern route",
-        "recommendation": "For a trip to Gyumri, choose a comfortable grand tourer: it holds the highway with confidence, makes the long drive easy, and still has plenty of character for the city."
+        "label": "Northern Express",
+        "recommendation": "For the long highway up north to Gyumri, nothing matches the Audi RS6 Avant: standard-setting wagon practicality combined with supercar performance."
       }
     }
   },
@@ -267,17 +326,17 @@
     "badge": "Car gallery",
     "title": "Cars for routes you don't want to shorten",
     "cars": {
-      "mercedes": {
-        "description": "Quiet luxury for Yerevan, highways, and evening routes.",
-        "price": "from 52,000 AMD / day"
+      "m5": {
+        "description": "V8 sports power combined with business-class comfort for Yerevan streets.",
+        "price": "from 65,000 AMD / day"
       },
-      "bmw": {
-        "description": "Spacious SUV for family, mountain roads, and long trips.",
-        "price": "from 64,000 AMD / day"
+      "g63": {
+        "description": "Legendary capability and ultimate prestige for mountain serpentines.",
+        "price": "from 95,000 AMD / day"
       },
-      "porsche": {
-        "description": "Sports car dynamics with the comfort of a large grand tourer.",
-        "price": "from 76,000 AMD / day"
+      "rs6": {
+        "description": "A wagon supercar: uncompromised performance with maximum luggage space.",
+        "price": "from 80,000 AMD / day"
       }
     }
   },
@@ -304,15 +363,17 @@
     "cta": "Choose a car"
   },
   "Booking": {
-    "totalForDays": "Period: {days} days",
-    "totalPriceLabel": "Total price",
-    "priceBreakdownTitle": "Price breakdown:",
-    "pricePerDay": "price per day",
-    "notFound": "Car not found in the database",
     "title": "Booking:",
+    "notFound": "Car not found in database",
     "statusLabel": "Fleet status:",
     "available": "Available",
     "unavailable": "No cars available",
+    "totalForDays": "Rental duration: {days} days",
+    "totalPriceLabel": "Total Price",
+    "priceBreakdownTitle": "Price breakdown:",
+    "pricePerDay": "price per day",
+    "seasonalRateApplied": "Seasonal rate applied",
+    "seasonalTooltip": "Price depends on demand, holidays, and days of the week.",
     "successTitle": "Success!",
     "successText": "Your booking request has been accepted. A manager will contact you shortly for confirmation.",
     "labels": {
@@ -320,44 +381,70 @@
       "lastName": "Last Name",
       "email": "Email",
       "phone": "Phone",
-      "pickupDate": "Pickup Date & Time",
+      "pickupDate": "Pick-up Date & Time",
       "returnDate": "Return Date & Time",
-      "pickupLocation": "Pickup Location",
+      "pickupLocation": "Pick-up Location",
       "returnLocation": "Return Location",
-      "addonsTitle": "Additional services",
-      "addonDays": "days"
+      "addonsTitle": "Additional Options",
+      "addonDays": "days:",
+      "perDay": "/day",
+      "dayUnit": "days",
+      "time": "Time"
     },
     "placeholders": {
       "firstName": "John",
       "lastName": "Doe",
-      "phone": "+374 (XX) XXX-XXX"
+      "phone": "+374 (XX) XXX-XXX",
+      "selectDate": "Select date"
     },
     "locations": {
-      "airport": "Zvarnots Airport (YEV)",
+      "airport": "Zvartnots Airport (YEV)",
       "office": "Yerevan Central Office",
       "hotel": "Hotel Delivery"
     },
     "errors": {
-      "invalidDates": "Please enter valid travel dates.",
-      "returnBeforePickup": "Return date must be after the pickup date.",
-      "overlapping": "This car is already fully booked for the selected period. Please try other dates."
+      "invalidDates": "Please select valid trip dates.",
+      "returnBeforePickup": "Return date must be after pick-up date.",
+      "overlapping": "This car is already booked for the selected period. Please try other dates.",
+      "default": "An error occurred during booking."
     },
     "buttons": {
       "submitting": "Processing...",
       "noStock": "Out of stock",
-      "selectDates": "Select travel dates",
-      "busy": "Car is unavailable for these dates",
-      "fillFields": "Fill in all fields",
+      "selectDates": "Select trip dates",
+      "busy": "Car is reserved for these dates",
+      "fillFields": "Fill all fields",
       "submit": "Confirm Booking"
     },
     "addons": {
-      "fullInsurance": "Full insurance",
-      "fullInsuranceDesc": "Extended coverage for the full rental period.",
-      "additionalDriver": "Additional driver",
-      "additionalDriverDesc": "Add one more driver to the rental agreement.",
-      "childSeat": "Child seat",
-      "childSeatDesc": "A safe seat for trips with a child."
+      "minimalInsurance": {
+        "label": "Minimal Cover (OSAGO / Third Party)",
+        "desc": "Basic mandatory third-party liability insurance included for free."
+      },
+      "basicInsurance": {
+        "label": "Basic Cover (CASCO)",
+        "desc": "Standard collision damage waiver protection for the vehicle."
+      },
+      "fullInsurance": {
+        "label": "Full Cover (Super CASCO)",
+        "desc": "Comprehensive zero-excess coverage for complete peace of mind."
+      },
+      "childSeatInfant": {
+        "label": "Infant Safety Seat (Under 1 year)",
+        "desc": "Rear-facing safety seat designed specifically for infants."
+      },
+      "childSeat": {
+        "label": "Child Safety Seat",
+        "desc": "Certified safety seat suitable for children over 1 year old."
+      },
+      "boosterSeat": {
+        "label": "Booster Cushion",
+        "desc": "Comfortable booster seat for older children."
+      },
+      "additionalDriver": {
+        "label": "Additional Driver",
+        "desc": "Allows an extra person to be legally included in the rental agreement."
+      }
     }
   }
-
 }

@@ -6,26 +6,21 @@ import { useCurrency, CurrencyType } from '@/app/[locale]/context/CurrencyContex
 export default function CurrencySwitcher() {
   const { currency, setCurrency } = useCurrency();
 
-  const list: { value: CurrencyType; label: string }[] = [
-    { value: 'AMD', label: 'AMD (֏)' },
-    { value: 'RUB', label: 'RUB (₽)' },
-    { value: 'USD', label: 'USD ($)' },
+  const list: { value: CurrencyType; label: string; symbol: string }[] = [
+    { value: 'AMD', label: 'AMD (֏)', symbol: '֏' },
+    { value: 'RUB', label: 'RUB (₽)', symbol: '₽' },
+    { value: 'USD', label: 'USD ($)', symbol: '$' },
   ];
 
   return (
-    <div className="flex items-center gap-1 bg-[#171717] border border-[#2A2A2A] p-1 rounded-lg">
+    <div className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-[#2A2A2A] bg-[#171717] p-1">
       {list.map((item) => {
-        // 1. Проверяем активность через обычную переменную
         const isCurrentActive = currency === item.value;
-        
-        // 2. Базовые стили кнопки (одинаковые для всех)
-        const baseStyles = "px-3 py-1.5 text-xs font-semibold rounded-md transition-all duration-200 ";
-        
-        // 3. Берем фирменные цвета Rentaro (как на кнопках фильтров кузова)
+
+        const baseStyles = "flex h-8 min-w-9 items-center justify-center rounded-md px-2 text-xs font-semibold transition ";
         const activeStyles = "bg-[#FF7A00] text-black shadow-md";
         const inactiveStyles = "text-[#A3A3A3] hover:text-white hover:bg-[#2A2A2A]";
-        
-        // 4. Собираем финальную строку через обычный плюс без всяких ${}
+
         const finalClass = isCurrentActive 
           ? baseStyles + activeStyles 
           : baseStyles + inactiveStyles;
@@ -36,8 +31,10 @@ export default function CurrencySwitcher() {
             onClick={() => setCurrency(item.value)}
             className={finalClass} // Никакой логики внутри, просто готовая строка
             type="button"
+            aria-label={item.label}
           >
-            {item.label}
+            <span className="sm:hidden">{item.symbol}</span>
+            <span className="hidden sm:inline">{item.label}</span>
           </button>
         );
       })}

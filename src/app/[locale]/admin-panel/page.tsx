@@ -3,7 +3,14 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { toast } from "sonner";
-import { type Booking, type Car } from "@/lib/types";
+import Image from "next/image";
+import {
+  type Addon,
+  type Booking,
+  type Car,
+  type Image as CarImage,
+} from "@/lib/types";
+import { type BookingStatus } from "@/lib/bookingService";
 import { ImageDropzone } from "@/components/admin/ImageDropzone";
 import { useRouter } from "@/navigation";
 import {
@@ -12,8 +19,13 @@ import {
   GEARBOX_OPTIONS,
   getLocalizedFieldValue,
 } from "@/lib/carFields";
-
-type BookingStatus = "pending" | "confirmed" | "cancelled";
+import {
+  CAR_ADDON_LABELS,
+  CAR_ADDON_OPTIONS,
+  getAddonDisplayName,
+  getCanonicalCarAddonSlug,
+  getCarAddonOption,
+} from "@/lib/carAddons";
 
 const statusClasses: Record<BookingStatus, string> = {
   pending: "border-[#FF7A00]/30 bg-[#FF7A00]/10 text-[#FFB36B]",
@@ -21,11 +33,7 @@ const statusClasses: Record<BookingStatus, string> = {
   cancelled: "border-rose-500/30 bg-rose-500/10 text-rose-400",
 };
 
-const addonLabels: Record<string, string> = {
-  "addons.fullInsurance": "Полная страховка",
-  "addons.additionalDriver": "Дополнительный водитель",
-  "addons.childSeat": "Детское кресло",
-};
+const addonLabels: Record<string, string> = CAR_ADDON_LABELS;
 
 type SeasonalRateFormItem = {
   id: string;
@@ -35,6 +43,17 @@ type SeasonalRateFormItem = {
   priceAMD: string;
   priceUSD: string;
   priceRUB: string;
+};
+
+type AddonFormItem = {
+  id: string;
+  slug: string;
+  label: string;
+  desc: string;
+  priceAMD: string;
+  priceUSD: string;
+  priceRUB: string;
+  isAvailable: boolean;
 };
 
 type CarFormState = {
@@ -55,6 +74,7 @@ type CarFormState = {
   description: { ru: string; en: string };
   seats: string;
   seasonalRates: SeasonalRateFormItem[];
+  addons: AddonFormItem[];
 };
 
 const emptyCarForm: CarFormState = {
@@ -75,7 +95,29 @@ const emptyCarForm: CarFormState = {
   description: { ru: "", en: "" },
   seats: "",
   seasonalRates: [],
+  addons: createDefaultAddonItems(),
 };
+
+function createDefaultAddonItems(savedAddons: Addon[] = []): AddonFormItem[] {
+  const savedBySlug = new Map(
+    savedAddons.map((addon) => [getCanonicalCarAddonSlug(addon.slug), addon]),
+  );
+
+  return CAR_ADDON_OPTIONS.map((option) => {
+    const savedAddon = savedBySlug.get(option.slug);
+
+    return {
+      id: savedAddon?.id || `addon-${option.slug}`,
+      slug: option.slug,
+      label: option.adminLabel,
+      desc: option.adminDesc,
+      priceAMD: String(savedAddon?.priceAMD ?? ""),
+      priceUSD: String(savedAddon?.priceUSD ?? ""),
+      priceRUB: String(savedAddon?.priceRUB ?? ""),
+      isAvailable: savedAddon?.isAvailable ?? true,
+    };
+  });
+}
 
 export default function AdminPanel() {
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -97,6 +139,10 @@ export default function AdminPanel() {
   const [carForm, setCarForm] = useState<CarFormState>(emptyCarForm);
 
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
+  const [existingImages, setExistingImages] = useState<CarImage[]>([]);
+  const [imageReplacements, setImageReplacements] = useState<
+    Record<string, File>
+  >({});
   const [isSubmittingCar, setIsSubmittingCar] = useState(false);
 
   useEffect(() => {
@@ -210,6 +256,8 @@ export default function AdminPanel() {
   const resetCarForm = () => {
     setCarForm(emptyCarForm);
     setSelectedImages([]);
+    setExistingImages([]);
+    setImageReplacements({});
     setEditingCarId(null);
   };
 
@@ -237,6 +285,19 @@ export default function AdminPanel() {
     setCarForm((prev) => ({
       ...prev,
       seasonalRates: prev.seasonalRates.filter((rate) => rate.id !== id),
+    }));
+  };
+
+  const handleAddonChange = (
+    id: string,
+    field: "priceAMD" | "priceUSD" | "priceRUB" | "isAvailable",
+    value: string | boolean,
+  ) => {
+    setCarForm((prev) => ({
+      ...prev,
+      addons: prev.addons.map((addon) =>
+        addon.id === id ? { ...addon, [field]: value } : addon,
+      ),
     }));
   };
 
@@ -293,14 +354,61 @@ export default function AdminPanel() {
         name: rate.name ?? "",
         startDate: formatDateInputValue(rate.startDate),
         endDate: formatDateInputValue(rate.endDate),
-        priceAMD: String(rate.priceAMD ?? rate.pricePerDay ?? 0),
-        priceUSD: String(rate.priceUSD ?? rate.pricePerDay ?? 0),
-        priceRUB: String(rate.priceRUB ?? rate.pricePerDay ?? 0),
+        priceAMD: String(rate.priceAMD ?? 0),
+        priceUSD: String(rate.priceUSD ?? 0),
+        priceRUB: String(rate.priceRUB ?? 0),
       })),
+      addons: createDefaultAddonItems(car.addons ?? []),
     });
     setSelectedImages([]);
+    setExistingImages(car.images ?? []);
+    setImageReplacements({});
     setEditingCarId(car.id);
     setShowCarForm(true);
+  };
+
+  const replacementPreviewUrls = useMemo(() => {
+    return Object.fromEntries(
+      Object.entries(imageReplacements).map(([imageId, file]) => [
+        imageId,
+        URL.createObjectURL(file),
+      ]),
+    );
+  }, [imageReplacements]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(replacementPreviewUrls).forEach((url) =>
+        URL.revokeObjectURL(url),
+      );
+    };
+  }, [replacementPreviewUrls]);
+
+  const handleRemoveExistingImage = (imageId: string) => {
+    setExistingImages((prev) => prev.filter((image) => image.id !== imageId));
+    setImageReplacements((prev) => {
+      const next = { ...prev };
+      delete next[imageId];
+      return next;
+    });
+  };
+
+  const handleReplaceExistingImage = (
+    imageId: string,
+    fileList: FileList | null,
+  ) => {
+    const file = fileList?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Выберите файл изображения");
+      return;
+    }
+
+    setImageReplacements((prev) => ({ ...prev, [imageId]: file }));
   };
 
   const handleCancelCarEdit = () => {
@@ -336,7 +444,34 @@ export default function AdminPanel() {
     });
 
     if (invalidSeasonalRate) {
-      toast.error("Проверьте сезонные тарифы: названия, даты и цены должны быть валидны");
+      toast.error(
+        "Проверьте сезонные тарифы: названия, даты и цены должны быть валидны",
+      );
+      setIsSubmittingCar(false);
+      return;
+    }
+
+    const normalizedAddonSlugs = carForm.addons.map((addon) => addon.slug);
+    const hasDuplicateAddon =
+      new Set(normalizedAddonSlugs).size !== normalizedAddonSlugs.length;
+    const invalidAddon = carForm.addons.some((addon) => {
+      const priceAMD = Number(addon.priceAMD ?? 0);
+      const priceUSD = Number(addon.priceUSD ?? 0);
+      const priceRUB = Number(addon.priceRUB ?? 0);
+
+      return (
+        !getCarAddonOption(addon.slug) ||
+        !Number.isFinite(priceAMD) ||
+        priceAMD < 0 ||
+        !Number.isFinite(priceUSD) ||
+        priceUSD < 0 ||
+        !Number.isFinite(priceRUB) ||
+        priceRUB < 0
+      );
+    });
+
+    if (hasDuplicateAddon || invalidAddon) {
+      toast.error("Проверьте дополнительные услуги и цены");
       setIsSubmittingCar(false);
       return;
     }
@@ -374,17 +509,59 @@ export default function AdminPanel() {
             name: rate.name.trim(),
             startDate: rate.startDate,
             endDate: rate.endDate,
-            pricePerDay: Number(rate.priceAMD),
             priceAMD: Number(rate.priceAMD),
             priceUSD: Number(rate.priceUSD),
             priceRUB: Number(rate.priceRUB),
           })),
         ),
       );
+      formData.append(
+        "addons",
+        JSON.stringify(
+          carForm.addons.map((addon) => {
+            const option = getCarAddonOption(addon.slug);
+
+            return {
+              id: addon.id,
+              slug: option?.slug,
+              labelKey: option?.labelKey,
+              descKey: option?.descKey,
+              priceAMD: Number(addon.priceAMD || 0),
+              priceUSD: Number(addon.priceUSD || 0),
+              priceRUB: Number(addon.priceRUB || 0),
+              isAvailable: addon.isAvailable,
+            };
+          }),
+        ),
+      );
 
       selectedImages.forEach((file) => {
         formData.append("images", file);
       });
+
+      if (editingCarId) {
+        const replacementEntries = existingImages
+          .map((image) => ({
+            imageId: image.id,
+            file: imageReplacements[image.id],
+          }))
+          .filter(
+            (entry): entry is { imageId: string; file: File } => !!entry.file,
+          );
+
+        formData.append(
+          "retainedImageIds",
+          JSON.stringify(existingImages.map((image) => image.id)),
+        );
+        formData.append(
+          "imageReplacementIds",
+          JSON.stringify(replacementEntries.map((entry) => entry.imageId)),
+        );
+
+        replacementEntries.forEach((entry) => {
+          formData.append("replacementImages", entry.file);
+        });
+      }
 
       const response = editingCarId
         ? await axios.patch(`/api/admin/cars/${editingCarId}`, formData, {
@@ -557,13 +734,15 @@ export default function AdminPanel() {
               Добавляйте новые автомобили и редактируйте существующие записи.
             </p>
           </div>
-          <button
-            onClick={handleAddCarClick}
-            className="flex h-11 items-center justify-center rounded-lg bg-[#FF7A00] px-4 text-sm font-semibold text-black transition hover:bg-[#ff8f26]"
-            type="button"
-          >
-            {showCarForm && !editingCarId ? "Скрыть форму" : "Добавить автомобиль"}
-          </button>
+          {!editingCarId && (
+            <button
+              onClick={handleAddCarClick}
+              className="flex h-11 items-center justify-center rounded-lg bg-[#FF7A00] px-4 text-sm font-semibold text-black transition hover:bg-[#ff8f26]"
+              type="button"
+            >
+              {showCarForm ? "Скрыть форму" : "Добавить автомобиль"}
+            </button>
+          )}
         </div>
 
         {showCarForm && (
@@ -573,11 +752,13 @@ export default function AdminPanel() {
           >
             <div className="md:col-span-2">
               <p className="text-sm font-semibold text-white">
-                {editingCarId ? "Редактирование автомобиля" : "Новый автомобиль"}
+                {editingCarId
+                  ? "Редактирование автомобиля"
+                  : "Новый автомобиль"}
               </p>
               {editingCarId && (
                 <p className="mt-1 text-sm text-[#A3A3A3]">
-                  Новые изображения добавятся к уже загруженным фотографиям.
+                  Управляйте уже загруженными фото или добавляйте новые ниже.
                 </p>
               )}
             </div>
@@ -807,7 +988,8 @@ export default function AdminPanel() {
                     Сезонные тарифы
                   </p>
                   <p className="mt-1 text-sm text-[#A3A3A3]">
-                    Добавляйте периоды с повышенной или специальной дневной ценой.
+                    Добавляйте периоды с повышенной или специальной дневной
+                    ценой.
                   </p>
                 </div>
                 <button
@@ -834,7 +1016,11 @@ export default function AdminPanel() {
                           className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
                           value={rate.name}
                           onChange={(event) =>
-                            handleSeasonalRateChange(rate.id, "name", event.target.value)
+                            handleSeasonalRateChange(
+                              rate.id,
+                              "name",
+                              event.target.value,
+                            )
                           }
                           placeholder="Например: Летний пик"
                         />
@@ -848,7 +1034,11 @@ export default function AdminPanel() {
                           className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
                           value={rate.startDate}
                           onChange={(event) =>
-                            handleSeasonalRateChange(rate.id, "startDate", event.target.value)
+                            handleSeasonalRateChange(
+                              rate.id,
+                              "startDate",
+                              event.target.value,
+                            )
                           }
                         />
                       </div>
@@ -861,7 +1051,11 @@ export default function AdminPanel() {
                           className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
                           value={rate.endDate}
                           onChange={(event) =>
-                            handleSeasonalRateChange(rate.id, "endDate", event.target.value)
+                            handleSeasonalRateChange(
+                              rate.id,
+                              "endDate",
+                              event.target.value,
+                            )
                           }
                         />
                       </div>
@@ -875,7 +1069,11 @@ export default function AdminPanel() {
                           className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
                           value={rate.priceAMD}
                           onChange={(event) =>
-                            handleSeasonalRateChange(rate.id, "priceAMD", event.target.value)
+                            handleSeasonalRateChange(
+                              rate.id,
+                              "priceAMD",
+                              event.target.value,
+                            )
                           }
                           placeholder="0"
                         />
@@ -890,7 +1088,11 @@ export default function AdminPanel() {
                           className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
                           value={rate.priceUSD}
                           onChange={(event) =>
-                            handleSeasonalRateChange(rate.id, "priceUSD", event.target.value)
+                            handleSeasonalRateChange(
+                              rate.id,
+                              "priceUSD",
+                              event.target.value,
+                            )
                           }
                           placeholder="0"
                         />
@@ -905,7 +1107,11 @@ export default function AdminPanel() {
                           className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
                           value={rate.priceRUB}
                           onChange={(event) =>
-                            handleSeasonalRateChange(rate.id, "priceRUB", event.target.value)
+                            handleSeasonalRateChange(
+                              rate.id,
+                              "priceRUB",
+                              event.target.value,
+                            )
                           }
                           placeholder="0"
                         />
@@ -922,6 +1128,182 @@ export default function AdminPanel() {
                 ))}
               </div>
             </div>
+
+            <div className="md:col-span-2 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Дополнительные услуги
+                  </p>
+                  <p className="mt-1 text-sm text-[#A3A3A3]">
+                    Стандартные услуги добавляются к машине автоматически.
+                    Укажите цены и выключите ненужные.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {carForm.addons.map((addon) => (
+                  <div
+                    key={addon.id}
+                    className="rounded-lg border border-[#2A2A2A] bg-[#171717] p-3"
+                  >
+                    <div className="grid gap-3 lg:grid-cols-[minmax(0,1.8fr)_repeat(3,minmax(0,7rem))_auto] lg:items-end">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-white">
+                          {addon.label}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#A3A3A3]">
+                          {addon.desc}
+                        </p>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          AMD
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={addon.priceAMD}
+                          onChange={(event) =>
+                            handleAddonChange(
+                              addon.id,
+                              "priceAMD",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="0"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          USD
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={addon.priceUSD}
+                          onChange={(event) =>
+                            handleAddonChange(
+                              addon.id,
+                              "priceUSD",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="0"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          RUB
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={addon.priceRUB}
+                          onChange={(event) =>
+                            handleAddonChange(
+                              addon.id,
+                              "priceRUB",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="0"
+                        />
+                      </div>
+                      <label className="flex h-11 items-center gap-2 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-[#D4D4D4]">
+                        <input
+                          type="checkbox"
+                          checked={addon.isAvailable}
+                          onChange={(event) =>
+                            handleAddonChange(
+                              addon.id,
+                              "isAvailable",
+                              event.target.checked,
+                            )
+                          }
+                          className="h-4 w-4 accent-[#FF7A00]"
+                        />
+                        Активна
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {editingCarId && (
+              <div className="md:col-span-2 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] p-4">
+                <p className="text-sm font-semibold text-white">
+                  Загруженные фотографии
+                </p>
+
+                {existingImages.length > 0 ? (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {existingImages.map((image) => {
+                      const replacementFile = imageReplacements[image.id];
+
+                      return (
+                        <div
+                          key={image.id}
+                          className="overflow-hidden rounded-lg border border-[#2A2A2A] bg-[#171717]"
+                        >
+                          <div className="relative h-36 w-full">
+                            <Image
+                              src={replacementPreviewUrls[image.id] ?? image.url}
+                              alt="Фото автомобиля"
+                              fill
+                              sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                              className="object-cover"
+                              unoptimized={!!replacementPreviewUrls[image.id]}
+                            />
+                          </div>
+                          <div className="flex flex-col gap-2 border-t border-[#2A2A2A] p-3">
+                            <p className="truncate text-xs text-[#A3A3A3]">
+                              {replacementFile
+                                ? replacementFile.name
+                                : image.url.split("/").pop()}
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <label className="flex h-10 cursor-pointer items-center justify-center rounded-lg border border-[#FF7A00]/40 bg-[#FF7A00]/10 px-3 text-sm font-semibold text-[#FFB36B] transition hover:border-[#FF7A00] hover:bg-[#FF7A00]/20">
+                                Заменить
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  className="hidden"
+                                  onChange={(event) =>
+                                    handleReplaceExistingImage(
+                                      image.id,
+                                      event.target.files,
+                                    )
+                                  }
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleRemoveExistingImage(image.id)
+                                }
+                                className="flex h-10 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
+                              >
+                                Удалить
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-3 rounded-lg border border-dashed border-[#2A2A2A] px-4 py-5 text-sm text-[#A3A3A3]">
+                    У этого автомобиля пока нет сохраненных фотографий.
+                  </p>
+                )}
+              </div>
+            )}
 
             <ImageDropzone
               files={selectedImages}
@@ -957,20 +1339,13 @@ export default function AdminPanel() {
       <section className="rounded-lg border border-[#2A2A2A] bg-[#171717] p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-xl font-semibold text-white">Список автомобилей</h2>
+            <h2 className="text-xl font-semibold text-white">
+              Список автомобилей
+            </h2>
             <p className="mt-1 text-sm text-[#A3A3A3]">
               Всего автомобилей: {cars.length}
             </p>
           </div>
-          {cars.length > 0 && (
-            <button
-              onClick={handleAddCarClick}
-              className="flex h-11 items-center justify-center rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-4 text-sm font-semibold text-white transition hover:border-[#FF7A00] hover:text-[#FF7A00]"
-              type="button"
-            >
-              Добавить автомобиль
-            </button>
-          )}
         </div>
 
         {cars.length === 0 ? (
@@ -979,7 +1354,8 @@ export default function AdminPanel() {
               Автомобили пока не добавлены
             </p>
             <p className="mt-2 text-sm text-[#A3A3A3]">
-              Добавьте первый автомобиль, чтобы он появился в каталоге и стал доступен для бронирования.
+              Добавьте первый автомобиль, чтобы он появился в каталоге и стал
+              доступен для бронирования.
             </p>
             <button
               onClick={handleAddCarClick}
@@ -991,46 +1367,134 @@ export default function AdminPanel() {
           </div>
         ) : (
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {cars.map((car) => (
+  {cars.map((car) => (
+    <div
+      key={car.id}
+      className="rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] p-4"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-lg font-semibold text-white">
+            {car.brand} {car.model}
+          </p>
+
+          <p className="mt-1 text-sm text-[#A3A3A3]">
+            {car.year} • {getLocalizedFieldValue(car.color, "ru")}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button
+            onClick={() => handleEditCar(car)}
+            className="flex h-10 items-center justify-center rounded-lg border border-[#FF7A00]/40 bg-[#FF7A00]/10 px-3 text-sm font-semibold text-[#FFB36B] transition hover:border-[#FF7A00] hover:bg-[#FF7A00]/20"
+            type="button"
+          >
+            Редактировать
+          </button>
+
+          <button
+            onClick={() => handleDeleteCar(car)}
+            className="flex h-10 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
+            type="button"
+          >
+            Удалить
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div>
+          <p className="text-xs text-[#737373]">Тип кузова</p>
+          <p className="mt-1 text-sm text-[#D4D4D4]">{car.body}</p>
+        </div>
+
+        <div>
+          <p className="text-xs text-[#737373]">Мощность</p>
+          <p className="mt-1 text-sm text-[#D4D4D4]">
+            {car.horsePower ?? "—"} л.с.
+          </p>
+        </div>
+
+        <div>
+          <p className="text-xs text-[#737373]">Количество мест</p>
+          <p className="mt-1 text-sm text-[#D4D4D4]">{car.seats}</p>
+        </div>
+
+        <div>
+          <p className="text-xs text-[#737373]">В наличии</p>
+          <p className="mt-1 text-sm text-[#D4D4D4]">{car.quantity}</p>
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <p className="text-sm font-semibold text-white">Цены</p>
+
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <div className="rounded-md bg-[#151515] p-2">
+            <p className="text-xs text-[#737373]">AMD</p>
+            <p className="mt-1 text-sm text-[#D4D4D4]">{car.priceAMD}</p>
+          </div>
+
+          <div className="rounded-md bg-[#151515] p-2">
+            <p className="text-xs text-[#737373]">USD</p>
+            <p className="mt-1 text-sm text-[#D4D4D4]">{car.priceUSD}</p>
+          </div>
+
+          <div className="rounded-md bg-[#151515] p-2">
+            <p className="text-xs text-[#737373]">RUB</p>
+            <p className="mt-1 text-sm text-[#D4D4D4]">{car.priceRUB}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <p className="text-sm font-semibold text-white">Сезонные цены</p>
+
+        {car.seasonalRates?.length ? (
+          <div className="mt-2 space-y-2">
+            {car.seasonalRates.map((season) => (
               <div
-                key={car.id}
-                className="rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] p-4"
+                key={season.id}
+                className="rounded-md border border-[#222222] bg-[#111111] p-3"
               >
-                <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-semibold text-[#D4D4D4]">
+                  {season.name}
+                </p>
+
+                <div className="mt-2 grid grid-cols-3 gap-2">
                   <div>
-                    <p className="text-lg font-semibold text-white">
-                      {car.brand} {car.model}
-                    </p>
-                    <p className="mt-1 text-sm text-[#A3A3A3]">
-                      {car.year} • {getLocalizedFieldValue(car.color, "ru")}
-                    </p>
-                    <p className="mt-3 text-sm text-[#D4D4D4]">
-                      Цена: {car.priceAMD} AMD
-                    </p>
+                    <p className="text-xs text-[#737373]">AMD</p>
                     <p className="mt-1 text-sm text-[#D4D4D4]">
-                      В наличии: {car.quantity}
+                      {season.priceAMD}
                     </p>
                   </div>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <button
-                      onClick={() => handleEditCar(car)}
-                      className="flex h-10 items-center justify-center rounded-lg border border-[#FF7A00]/40 bg-[#FF7A00]/10 px-3 text-sm font-semibold text-[#FFB36B] transition hover:border-[#FF7A00] hover:bg-[#FF7A00]/20"
-                      type="button"
-                    >
-                      Редактировать
-                    </button>
-                    <button
-                      onClick={() => handleDeleteCar(car)}
-                      className="flex h-10 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
-                      type="button"
-                    >
-                      Удалить
-                    </button>
+
+                  <div>
+                    <p className="text-xs text-[#737373]">USD</p>
+                    <p className="mt-1 text-sm text-[#D4D4D4]">
+                      {season.priceUSD}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-xs text-[#737373]">RUB</p>
+                    <p className="mt-1 text-sm text-[#D4D4D4]">
+                      {season.priceRUB}
+                    </p>
                   </div>
                 </div>
               </div>
             ))}
           </div>
+        ) : (
+          <p className="mt-2 text-sm text-[#737373]">
+            Сезонные цены не указаны
+          </p>
+        )}
+      </div>
+    </div>
+  ))}
+</div>
         )}
       </section>
 
@@ -1109,14 +1573,17 @@ export default function AdminPanel() {
               <div className="mt-5 grid gap-3 text-sm text-[#D4D4D4] sm:grid-cols-2">
                 <div className="rounded-md border border-[#2A2A2A] bg-[#0B0B0B] p-3">
                   <p className="text-[#A3A3A3]">Доп. услуги</p>
-                  {booking.addonSelections && booking.addonSelections.length > 0 ? (
+                  {booking.addonSelections &&
+                  booking.addonSelections.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {booking.addonSelections.map(({ addon, days }) => (
                         <span
                           key={addon.id}
                           className="rounded-full border border-[#FF7A00]/30 bg-[#FF7A00]/10 px-2.5 py-1 text-xs font-medium text-[#FFB36B]"
                         >
-                          {addonLabels[addon.labelKey] ?? addon.slug} · {days} дн.
+                          {addonLabels[addon.labelKey] ??
+                            getAddonDisplayName(addon)}{" "}
+                          · {days} дн.
                         </span>
                       ))}
                     </div>
@@ -1127,7 +1594,8 @@ export default function AdminPanel() {
                 <div className="rounded-md border border-[#2A2A2A] bg-[#0B0B0B] p-3">
                   <p className="text-[#A3A3A3]">Итоговая сумма</p>
                   <p className="mt-1 font-semibold text-white">
-                    {typeof booking.totalPrice === "number" && booking.totalPrice > 0
+                    {typeof booking.totalPrice === "number" &&
+                    booking.totalPrice > 0
                       ? `${booking.totalPrice.toLocaleString()} AMD`
                       : "Не рассчитана"}
                   </p>

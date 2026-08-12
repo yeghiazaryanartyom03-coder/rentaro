@@ -12,15 +12,15 @@ function resolveSeasonalRatePrice(
   currency: Currency,
   fallback: number,
 ): number {
-  if (typeof rate.pricePerDay === "number" && Number.isFinite(rate.pricePerDay)) {
-    return rate.pricePerDay;
-  }
-
   const currencyKey = `price${currency}` as keyof SeasonalRate;
   const currencyValue = rate[currencyKey];
 
   if (typeof currencyValue === "number" && Number.isFinite(currencyValue)) {
     return currencyValue;
+  }
+
+  if (typeof rate.pricePerDay === "number" && Number.isFinite(rate.pricePerDay)) {
+    return rate.pricePerDay;
   }
 
   return fallback;

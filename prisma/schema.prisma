@@ -47,6 +47,7 @@ model Car {
   images      Image[]
   bookings    Booking[]
   seasonalRates SeasonalRate[]  
+  addons      Addon[]
 
   fuel        FuelType?    // Было String?, стало Enum
   body        BodyType     // Было String, стало Enum
@@ -94,14 +95,21 @@ model BlacklistedToken {
 
 model Addon {
   id          String   @id @default(cuid())
-  slug        String   @unique 
+  carId       String?
+  car         Car?     @relation(fields: [carId], references: [id], onDelete: Cascade)
+  slug        String
   labelKey    String   
   descKey     String?  
-  pricePerDay Float    
+  priceAMD    Float?    @default(0)
+  priceRUB    Float?    @default(0)
+  priceUSD    Float?    @default(0)    
   isAvailable Boolean  @default(true) 
   bookingSelections BookingAddon[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@unique([carId, slug])
+  @@index([carId])
 }
 
 model BookingAddon {

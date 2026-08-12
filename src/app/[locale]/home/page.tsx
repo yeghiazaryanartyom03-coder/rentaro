@@ -1,35 +1,36 @@
 import { FooterCTA } from "./components/FooterCTA";
+import { FooterHome } from "./components/FooterHome";
 import { Hero } from "./components/Hero";
 import { Philosophy } from "./components/Philosophy";
-import { CarCard } from "./components/CarCard";
+import { CarCard, type FeaturedCar } from "./components/CarCard";
 import { TravelPlanner } from "./components/TravelPlanner";
 import { HowItWorks } from "./components/HowItWorks";
 import { useTranslations } from "next-intl";
 
-type FeaturedCar = {
-  key: "mercedes" | "bmw" | "porsche";
+type FeaturedCarConfig = {
+  key: "m5" | "g63" | "rs6";
   name: string;
   image: string;
 };
 
-const featuredCars: FeaturedCar[] = [
+const featuredCars: FeaturedCarConfig[] = [
   {
-    key: "mercedes",
-    name: "Mercedes-Benz S 500",
+    key: "m5",
+    name: "BMW M5 Competition",
     image:
-      "https://images.unsplash.com/photo-1617814076367-b759c7d7e738?auto=format&fit=crop&w=1200&q=85",
+      "/cars/bmw-m5.jpg.webp",
   },
   {
-    key: "bmw",
-    name: "BMW X7",
+    key: "g63",
+    name: "Mercedes-AMG G63",
     image:
-      "https://images.unsplash.com/photo-1556189250-72ba954cfc2b?auto=format&fit=crop&w=1200&q=85",
+      "/cars/g63-amg.jpeg",
   },
   {
-    key: "porsche",
-    name: "Porsche Panamera",
+    key: "rs6",
+    name: "Audi RS6 Avant",
     image:
-      "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=85",
+      "/cars/rs6-avant.jpg.avif",
   },
 ];
 
@@ -54,13 +55,12 @@ export default function HomePage() {
 
         <div className="mt-10 grid gap-6 md:grid-cols-3">
           {featuredCars.map((car, index) => {
-            // Собираем локализованный объект для CarCard
             const localizedCar = {
               name: car.name,
               image: car.image,
               description: t(`cars.${car.key}.description`),
               price: t(`cars.${car.key}.price`),
-            };
+            } satisfies FeaturedCar;
 
             return (
               <CarCard key={car.key} car={localizedCar} index={index} />
@@ -68,9 +68,10 @@ export default function HomePage() {
           })}
         </div>
       </section>
-      
-      <HowItWorks />   
+
+      <HowItWorks />
       <FooterCTA />
+      <FooterHome />
     </main>
   );
 }

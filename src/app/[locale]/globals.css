@@ -1,3 +1,4 @@
+@import "@fontsource-variable/manrope";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -53,6 +54,7 @@
 }
 
 :root {
+  --font-manrope: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -131,5 +133,18 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+@supports (-webkit-touch-callout: none) {
+  html, body, #__next, main {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  
+  /* Заставляет Safari пересчитывать Grid-колонки */
+  .grid {
+    width: 100% !important;
+    min-width: 0 !important;
   }
 }

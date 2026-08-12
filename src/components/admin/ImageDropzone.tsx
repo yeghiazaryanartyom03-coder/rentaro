@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 interface ImageDropzoneProps {
@@ -84,12 +85,20 @@ export function ImageDropzone({ files, onFilesChange }: ImageDropzoneProps) {
       {files.length > 0 && (
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {files.map((file, index) => (
-            <div key={`${file.name}-${index}`} className="relative overflow-hidden rounded-xl border border-[#2A2A2A] bg-[#0B0B0B]">
-              <img
-                src={previewUrls[index]}
-                alt={file.name}
-                className="h-32 w-full object-cover"
-              />
+            <div
+              key={`${file.name}-${index}`}
+              className="relative overflow-hidden rounded-xl border border-[#2A2A2A] bg-[#0B0B0B]"
+            >
+              <div className="relative h-32 w-full">
+                <Image
+                  src={previewUrls[index]}
+                  alt={file.name}
+                  fill
+                  sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                  className="object-cover"
+                  unoptimized
+                />
+              </div>
               <button
                 type="button"
                 onClick={(event) => {

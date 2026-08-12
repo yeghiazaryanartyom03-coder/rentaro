@@ -13,24 +13,22 @@ export default function LocaleSwitcher() {
   const toggleLocale = () => {
     const nextLocale = locale === "en" ? "ru" : "en";
 
-    startTransition(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 280));
-
+    startTransition(() => {
       router.replace(pathname, { locale: nextLocale });
     });
   };
 
   return (
     <button
+      type="button"
       onClick={toggleLocale}
       disabled={isPending}
-      className="flex items-center px-3 rounded-lg border border-gray-700 bg-[#ff7a00] text-xs font-semibold uppercase tracking-wider text-gray-300 hover:text-white hover:border-gray-500 hover:bg-gray-900 active:scale-[0.97] transition-all duration-200 cursor-pointer overflow-hidden"
+      className="inline-flex h-10 shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-lg border border-[#333333] bg-[#171717] px-3 text-xs font-bold tracking-wider text-white transition hover:border-[#FF7A00] hover:bg-[#222222] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
       title={locale === "en" ? "Переключить на русский" : "Switch to English"}
     >
-      {/* Иконка глобуса (теперь она тоже мягко поворачивается во время переключения) */}
       <svg
-        className={`w-4 h-4 text-white transition-transform duration-500 ${
-          isPending ? "rotate-180 text-blue-400" : ""
+        className={`h-4 w-4 shrink-0 text-[#FF7A00] transition-transform duration-300 ${
+          isPending ? "rotate-180" : ""
         }`}
         fill="none"
         stroke="currentColor"
@@ -39,22 +37,12 @@ export default function LocaleSwitcher() {
         <path
           strokeLinecap="round"
           strokeLinejoin="round"
-          strokeWidth="2"
-          pathLength="1"
+          strokeWidth="2.2"
           d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"
         />
       </svg>
 
-      {/* Контейнер для текста с плавной анимацией */}
-      <span
-        className={`inline-block text-white transition-all duration-200 ease-in-out transform ml-1 ${
-          isPending
-            ? "opacity-0 -translate-y-1 scale-90 blur-[1px]"
-            : "opacity-100 translate-y-0 scale-100 blur-0"
-        }`}
-      >
-        {locale.toUpperCase()}
-      </span>
+      <span>{locale.toUpperCase()}</span>
     </button>
   );
 }

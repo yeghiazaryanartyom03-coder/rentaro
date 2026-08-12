@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
 import { isAdminRequest } from "@/lib/adminAuth";
@@ -6,23 +5,15 @@ import { prisma } from "@/lib/prisma";
 import fs from "fs/promises";
 import path from "path";
 import { isBodyType, isFuelType, isGearboxType } from "@/lib/carFields";
+import { hasInvalidCarNumbers } from "@/lib/carValidation";
+import {
+  ALLOWED_IMAGE_TYPES,
+  buildSafeCarImageFileName,
+  CAR_UPLOAD_DIR,
+  MAX_FILE_SIZE_BYTES,
+} from "@/lib/carImageUpload";
+import { parseCarAddons } from "@/lib/carAddons";
 import type { BodyType, FuelType, GearboxType, LocalizedField, SeasonalRate } from "@/lib/types";
-
-const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const UPLOAD_DIR = path.join(process.cwd(), "public", "cars");
-
-function getFileExtension(fileName: string) {
-  const extension = path.extname(fileName).toLowerCase();
-  return extension || ".bin";
-}
-
-function buildSafeFileName(fileName: string) {
-  const extension = getFileExtension(fileName);
-  const baseName = path.basename(fileName, extension).replace(/[^a-zA-Z0-9_-]/g, "-");
-  const uniqueSuffix = randomUUID().slice(0, 8);
-  return `${baseName || "image"}-${uniqueSuffix}${extension}`;
-}
 
 function parseLocalizedField(value: FormDataEntryValue | null) {
   if (!value) {
@@ -74,11 +65,76 @@ function parseSeasonalRates(value: FormDataEntryValue | null) {
         typeof rate.name === "string" &&
         typeof rate.startDate === "string" &&
         typeof rate.endDate === "string" &&
-        typeof rate.pricePerDay === "number"
+        typeof rate.priceAMD === "number" &&
+        typeof rate.priceUSD === "number" &&
+        typeof rate.priceRUB === "number"
       );
     });
   } catch {
     return [];
+  }
+}
+
+function parseStringArray(value: FormDataEntryValue | null) {
+  if (!value) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(value.toString()) as unknown;
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.filter((item): item is string => typeof item === "string");
+  } catch {
+    return [];
+  }
+}
+
+async function uploadCarImage(file: File) {
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    return {
+      error: apiError("Поддерживаются только изображения JPEG, PNG и WEBP", 400),
+    };
+  }
+
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    return {
+      error: apiError("Размер файла не должен превышать 5 МБ", 400),
+    };
+  }
+
+  const safeFileName = buildSafeCarImageFileName(file);
+  const destinationPath = path.join(CAR_UPLOAD_DIR, safeFileName);
+  const bytes = await file.arrayBuffer();
+  const buffer = Buffer.from(bytes);
+
+  await fs.writeFile(destinationPath, buffer);
+
+  return {
+    path: { url: `/cars/${safeFileName}` },
+  };
+}
+
+async function deleteLocalCarImage(imageUrl: string) {
+  if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
+    return;
+  }
+
+  try {
+    const filePath = path.join(process.cwd(), "public", imageUrl);
+    await fs.unlink(filePath);
+  } catch (fileError) {
+    const error = fileError as NodeJS.ErrnoException;
+
+    if (error.code === "ENOENT") {
+      console.warn(`Файл уже удален с диска или не найден: ${imageUrl}`);
+      return;
+    }
+
+    console.error(`Не удалось стереть файл ${imageUrl}:`, error);
   }
 }
 
@@ -108,35 +164,65 @@ export async function PATCH(
     const quantity = Number(formData.get("quantity"));
     const seats = Number(formData.get("seats") ?? 0);
     const files = formData.getAll("images").filter((value): value is File => value instanceof File);
+    const replacementFiles = formData
+      .getAll("replacementImages")
+      .filter((value): value is File => value instanceof File);
+    const retainedImageIds = parseStringArray(formData.get("retainedImageIds"));
+    const replacementImageIds = parseStringArray(formData.get("imageReplacementIds"));
     const color = parseLocalizedField(formData.get("color"));
     const description = parseLocalizedField(formData.get("description"));
     const seasonalRates = parseSeasonalRates(formData.get("seasonalRates"));
+    const addons = parseCarAddons(formData.get("addons"));
 
     if (
       !brand ||
       !model ||
       !color ||
       !description ||
+      !addons ||
       !isGearboxType(gearboxValue) ||
       !isBodyType(bodyValue) ||
       (fuelValue && !isFuelType(fuelValue)) ||
-      !Number.isFinite(year) ||
-      !Number.isFinite(priceAMD) ||
-      !Number.isFinite(priceUSD) ||
-      !Number.isFinite(priceRUB) ||
-      !Number.isFinite(quantity) ||
-      !Number.isFinite(seats)
+      hasInvalidCarNumbers({
+        year,
+        priceAMD,
+        priceUSD,
+        priceRUB,
+        quantity,
+        seats,
+        horsePower,
+      })
     ) {
       return apiError("Заполните обязательные поля автомобиля", 400);
     }
 
     const existingCar = await prisma.car.findUnique({
       where: { id: carId },
-      select: { id: true },
+      select: { id: true, images: true },
     });
 
     if (!existingCar) {
       return apiError("Автомобиль не найден", 404);
+    }
+
+    const hasImageSync = formData.has("retainedImageIds");
+    const existingImageIds = new Set(existingCar.images.map((image) => image.id));
+    const retainedImageIdSet = new Set(retainedImageIds);
+    const replacementImageIdSet = new Set(replacementImageIds);
+
+    const hasInvalidRetainedImage = retainedImageIds.some(
+      (imageId) => !existingImageIds.has(imageId),
+    );
+    const hasInvalidReplacementImage = replacementImageIds.some(
+      (imageId) => !retainedImageIdSet.has(imageId),
+    );
+
+    if (
+      replacementImageIds.length !== replacementFiles.length ||
+      hasInvalidRetainedImage ||
+      hasInvalidReplacementImage
+    ) {
+      return apiError("Проверьте данные фотографий автомобиля", 400);
     }
 
     const fuel: FuelType | null = fuelValue && isFuelType(fuelValue) ? fuelValue : null;
@@ -146,16 +232,17 @@ export async function PATCH(
     const normalizedSeasonalRates = seasonalRates.map((rate) => {
       const parsedStartDate = new Date(rate.startDate);
       const parsedEndDate = new Date(rate.endDate);
-      const pricePerDay = Number(rate.pricePerDay ?? 0);
+      const priceAMD = Number(rate.priceAMD ?? 0);
+      const priceUSD = Number(rate.priceUSD ?? 0);
+      const priceRUB = Number(rate.priceRUB ?? 0);
 
       return {
         name: rate.name.trim(),
         startDate: parsedStartDate,
         endDate: parsedEndDate,
-        pricePerDay,
-        priceAMD: pricePerDay,
-        priceUSD: pricePerDay,
-        priceRUB: pricePerDay,
+        priceAMD,
+        priceUSD,
+        priceRUB,
         priority: 1,
       };
     });
@@ -163,8 +250,12 @@ export async function PATCH(
     const hasInvalidSeasonalRate = normalizedSeasonalRates.some((rate) => {
       return (
         !rate.name ||
-        !Number.isFinite(rate.pricePerDay) ||
-        rate.pricePerDay <= 0 ||
+        !Number.isFinite(rate.priceAMD) ||
+        rate.priceAMD <= 0 ||
+        !Number.isFinite(rate.priceUSD) ||
+        rate.priceUSD <= 0 ||
+        !Number.isFinite(rate.priceRUB) ||
+        rate.priceRUB <= 0 ||
         Number.isNaN(rate.startDate.getTime()) ||
         Number.isNaN(rate.endDate.getTime()) ||
         rate.startDate >= rate.endDate
@@ -175,30 +266,57 @@ export async function PATCH(
       return apiError("Проверьте сезонные тарифы", 400);
     }
 
-    await fs.mkdir(UPLOAD_DIR, { recursive: true });
+    await fs.mkdir(CAR_UPLOAD_DIR, { recursive: true });
 
     const uploadedImagePaths: Array<{ url: string }> = [];
+    const replacementUploads: Array<{ id: string; url: string }> = [];
 
     for (const file of files) {
-      if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-        return apiError("Поддерживаются только изображения JPEG, PNG и WEBP", 400);
+      const upload = await uploadCarImage(file);
+
+      if (upload.error) {
+        return upload.error;
       }
 
-      if (file.size > MAX_FILE_SIZE_BYTES) {
-        return apiError("Размер файла не должен превышать 5 МБ", 400);
-      }
-
-      const safeFileName = buildSafeFileName(file.name);
-      const destinationPath = path.join(UPLOAD_DIR, safeFileName);
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-
-      await fs.writeFile(destinationPath, buffer);
-      uploadedImagePaths.push({ url: `/cars/${safeFileName}` });
+      uploadedImagePaths.push(upload.path);
     }
+
+    for (const [index, file] of replacementFiles.entries()) {
+      const upload = await uploadCarImage(file);
+
+      if (upload.error) {
+        return upload.error;
+      }
+
+      replacementUploads.push({
+        id: replacementImageIds[index],
+        url: upload.path.url,
+      });
+    }
+
+    const imagesToDelete = hasImageSync
+      ? existingCar.images.filter((image) => !retainedImageIdSet.has(image.id))
+      : [];
+    const imagesToReplace = existingCar.images.filter((image) =>
+      replacementImageIdSet.has(image.id),
+    );
 
     const car = await prisma.$transaction(async (tx) => {
       await tx.seasonalRate.deleteMany({ where: { carId } });
+      await tx.addon.deleteMany({ where: { carId } });
+
+      if (imagesToDelete.length > 0) {
+        await tx.image.deleteMany({
+          where: { id: { in: imagesToDelete.map((image) => image.id) } },
+        });
+      }
+
+      for (const image of replacementUploads) {
+        await tx.image.update({
+          where: { id: image.id },
+          data: { url: image.url },
+        });
+      }
 
       const updatedCar = await tx.car.update({
         where: { id: carId },
@@ -227,20 +345,41 @@ export async function PATCH(
             : {}),
           ...(normalizedSeasonalRates.length > 0
             ? {
-                seasonalRate: {
+                seasonalRates: {
                   create: normalizedSeasonalRates,
+                },
+              }
+            : {}),
+          ...(addons.length > 0
+            ? {
+                addons: {
+                  create: addons.map((addon) => ({
+                    slug: addon.slug,
+                    labelKey: addon.labelKey,
+                    descKey: addon.descKey,
+                    priceAMD: addon.priceAMD,
+                    priceUSD: addon.priceUSD,
+                    priceRUB: addon.priceRUB,
+                    isAvailable: addon.isAvailable,
+                  })),
                 },
               }
             : {}),
         },
         include: {
           images: true,
-          seasonalRate: true,
+          seasonalRates: true,
+          addons: true,
         },
       });
 
       return updatedCar;
     });
+
+    await Promise.all([
+      ...imagesToDelete.map((image) => deleteLocalCarImage(image.url)),
+      ...imagesToReplace.map((image) => deleteLocalCarImage(image.url)),
+    ]);
 
     return NextResponse.json(car);
   } catch (error) {
@@ -268,30 +407,7 @@ export async function DELETE(
 
     // 2. ФИЗИЧЕСКОЕ УДАЛЕНИЕ: Перебираем картинки и чистим папку на сервере
     for (const img of carImages) {
-      const imageUrl = img.url;
-
-      // Если это внешняя ссылка (из интернета/гугла), просто пропускаем её
-      if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
-        continue;
-      }
-
-      try {
-        // Собираем путь: корень проекта + папка public + путь из базы
-        const filePath = path.join(process.cwd(), "public", imageUrl);
-        
-        // Удаляем файл с жесткого диска
-        await fs.unlink(filePath);
-      } catch (fileError) {
-        // Кастуем к типу ошибок Node.js filesystem, чтобы линтер не ругался на .code
-        const error = fileError as NodeJS.ErrnoException;
-
-        // Если файла физически уже не было в папке, не ломаем весь процесс
-        if (error.code === "ENOENT") {
-          console.warn(`Файл уже удален с диска или не найден: ${imageUrl}`);
-        } else {
-          console.error(`Не удалось стереть файл ${imageUrl}:`, error);
-        }
-      }
+      await deleteLocalCarImage(img.url);
     }
 
     // 3. ОЧИСТКА БАЗЫ: Теперь со спокойной душой удаляем записи из БД

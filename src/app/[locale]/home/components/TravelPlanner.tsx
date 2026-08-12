@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { Link } from "@/navigation";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
@@ -22,36 +23,32 @@ type Region = {
 const regions: Region[] = [
   {
     id: "yerevan",
-    car: "Mercedes-Benz S 500",
-    image:
-      "https://images.unsplash.com/photo-1617814076367-b759c7d7e738?auto=format&fit=crop&w=1200&q=85",
+    car: "BMW M5 Competition",
+    image: "/cars/bmw-m5.jpg.webp",
     position: { x: 45, y: 63 },
   },
   {
     id: "sevan",
-    car: "BMW X7",
-    image:
-      "https://images.unsplash.com/photo-1556189250-72ba954cfc2b?auto=format&fit=crop&w=1200&q=85",
+    car: "MAZDA mx-5 Miata",
+    image: "/cars/mazda-mx5.jpeg",
     position: { x: 63, y: 38 },
   },
   {
     id: "tatev",
-    car: "Toyota Land Cruiser 300",
-    image:
-      "https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=1200&q=85",
+    car: "MERCEDES-AMG G63",
+    image: "/cars/g63-amg.jpeg",
     position: { x: 55, y: 83 },
   },
   {
     id: "dilijan",
-    car: "Range Rover Sport",
-    image:
-      "https://images.unsplash.com/photo-1661956600684-97d3a4320e45?auto=format&fit=crop&w=1200&q=85",
+    car: "MUSTANG MACH-E",
+    image: "/cars/mustang.jpeg",
     position: { x: 50, y: 28 },
   },
   {
     id: "gyumri",
-    car: "Audi RS7 Sportback",
-    image: "/cars/audi.jpeg",
+    car: "RS6 AVANT",
+    image: "/cars/rs6-avant.jpg.avif",
     position: { x: 35, y: 40 },
   },
 ];
@@ -133,7 +130,11 @@ export function TravelPlanner() {
                     cx={cx}
                     cy={cy}
                     r={isActive ? 28 : 20}
-                    fill={isActive ? "rgba(255,122,0,0.22)" : "rgba(255,255,255,0.08)"}
+                    fill={
+                      isActive
+                        ? "rgba(255,122,0,0.22)"
+                        : "rgba(255,255,255,0.08)"
+                    }
                     initial={false}
                     animate={{ scale: isActive ? 1.08 : 1 }}
                     transition={{ duration: 0.3, ease: easeOut }}
@@ -218,9 +219,12 @@ export function TravelPlanner() {
                 <p className="mt-4 text-base leading-7 text-[#C7C7C7]">
                   {t(`regions.${activeRegion.id}.recommendation`)}
                 </p>
-                <div className="mt-6 inline-flex rounded-lg bg-[#FF7A00] px-4 py-3 text-sm font-semibold text-black">
+                <Link
+                  href="/cars"
+                  className="mt-6 inline-flex rounded-lg bg-[#FF7A00] px-4 py-3 text-sm font-semibold text-black cursor-pointer transition hover:bg-[#e67300] focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:ring-offset-2"
+                >
                   {activeRegion.car}
-                </div>
+                </Link>
               </motion.div>
             </AnimatePresence>
           </div>

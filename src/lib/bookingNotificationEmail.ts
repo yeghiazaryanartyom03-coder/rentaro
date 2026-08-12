@@ -22,7 +22,10 @@ type BookingNotificationData = {
     days: number;
     addon: {
       labelKey: string;
-      pricePerDay: number;
+      priceAMD?: number | null;
+      priceUSD?: number | null;
+      priceRUB?: number | null;
+      pricePerDay?: number | null;
     };
   }>;
 };
@@ -105,8 +108,10 @@ function formatAddons(addonSelections: BookingNotificationData["addonSelections"
 
   return addonSelections
     .map(
-      ({ addon, days }) =>
-        `${addon.labelKey.replace("addons.", "")}: ${days} day(s) (+${formatPrice(addon.pricePerDay)}/day)`,
+      ({ addon, days }) => {
+        const addonPrice = addon.priceAMD ?? addon.pricePerDay ?? 0;
+        return `${addon.labelKey.replace("addons.", "")}: ${days} day(s) (+${formatPrice(addonPrice)}/day)`;
+      },
     )
     .join(", ");
 }

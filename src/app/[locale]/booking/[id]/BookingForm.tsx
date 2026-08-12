@@ -2,10 +2,12 @@
 
 import { useState, useMemo } from "react";
 import { type Car, type Addon } from "@/lib/types";
-import { calculateBookingPrice } from "@/lib/pricing"; // Путь к твоей утилите
+import { calculateBookingPrice } from "@/lib/pricing";
 import axios from "axios";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { useCurrency } from "@/app/[locale]/context/CurrencyContext";
+import { isTranslationAddonLabel } from "@/lib/carAddons";
 import { DateTimePickerWithPrices } from "./date-time-picker";
 
 interface BookingFormProps {
@@ -13,8 +15,38 @@ interface BookingFormProps {
   addons?: Addon[];
 }
 
-export default function BookingForm({ car, addons = [] }: BookingFormProps) {
+export default function BookingForm({
+  car,
+  addons = [],
+}: BookingFormProps) {
   const t = useTranslations("Booking");
+  const getAddonText = (value: string | null | undefined) => {
+    if (!value) {
+      return "";
+    }
+
+    return isTranslationAddonLabel(value) ? t(value) : value;
+  };
+
+  // Берем валюту и форматирование прямо из контекста навигации
+  const { currency, formatPrice } = useCurrency();
+
+  // Рассчитываем коэффициенты конвертации для текущей машины
+  const rates = useMemo(() => {
+    const baseAMD = car.priceAMD || 1;
+    return {
+      usd: (car.priceUSD || 0) / baseAMD,
+      rub: (car.priceRUB || 0) / baseAMD,
+    };
+  }, [car.priceAMD, car.priceUSD, car.priceRUB]);
+
+  // Функция перевода сумм в AMD в формат { usd, amd, rub } для контекста
+  const formatAMD = (amountAMD: number) => {
+    const amd = Math.round(amountAMD);
+    const usd = Math.round(amountAMD * rates.usd);
+    const rub = Math.round(amountAMD * rates.rub);
+    return formatPrice({ usd, amd, rub });
+  };
 
   const minPickupDateTime = useMemo(() => {
     const now = new Date();
@@ -54,16 +86,15 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
 
       return {
         ...prev,
-        [addonId]: Math.max(1, rentalDays || 1),
+        [addonId]: maxAddonDays,
       };
     });
   };
 
   const updateAddonDays = (addonId: string, value: string) => {
     const nextValue = Number(value);
-    const maxDays = Math.max(1, rentalDays || 1);
     const days = Number.isFinite(nextValue)
-      ? Math.min(Math.max(1, Math.floor(nextValue)), maxDays)
+      ? Math.min(Math.max(1, Math.floor(nextValue)), maxAddonDays)
       : 1;
 
     setSelectedAddonDays((prev) => ({
@@ -102,7 +133,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
     return null;
   }, [formData.pickupDate, formData.returnDate, car.bookings, car.quantity]);
 
-  const rentalDays = (() => {
+  const fallbackRentalDays = (() => {
     if (!formData.pickupDate || !formData.returnDate || dateError) return 0;
     const pickup = new Date(formData.pickupDate).getTime();
     const dropoff = new Date(formData.returnDate).getTime();
@@ -112,28 +143,10 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
     return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
   })();
 
-  const selectedAddons = useMemo(
-    () =>
-      Object.entries(selectedAddonDays).map(([id, days]) => ({
-        id,
-        days: Math.min(Math.max(1, days), Math.max(1, rentalDays || days)),
-      })),
-    [selectedAddonDays, rentalDays],
-  );
-
-  const addonDayOptions = useMemo(
-    () =>
-      Array.from(
-        { length: Math.max(1, rentalDays || 1) },
-        (_, index) => index + 1,
-      ),
-    [rentalDays],
-  );
-
-  // Расчет сезонной стоимости автомобиля
+  // Расчет стоимости в AMD
   const carPriceCalculation = useMemo(() => {
     if (
-      rentalDays <= 0 ||
+      fallbackRentalDays <= 0 ||
       !formData.pickupDate ||
       !formData.returnDate ||
       dateError
@@ -150,13 +163,34 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
   }, [
     formData.pickupDate,
     formData.returnDate,
-    rentalDays,
+    fallbackRentalDays,
     dateError,
     car.priceAMD,
     car.seasonalRates,
   ]);
 
-  // Расчет итоговой суммы: Тарифы машины + Дополнительные услуги
+  const rentalDays = carPriceCalculation?.totalDays ?? fallbackRentalDays;
+  const maxAddonDays = Math.max(1, rentalDays || 1);
+
+  const selectedAddons = useMemo(
+    () =>
+      Object.entries(selectedAddonDays).map(([id, days]) => ({
+        id,
+        days: Math.min(Math.max(1, days), maxAddonDays),
+      })),
+    [selectedAddonDays, maxAddonDays],
+  );
+
+  const addonDayOptions = useMemo(
+    () =>
+      Array.from(
+        { length: maxAddonDays },
+        (_, index) => index + 1,
+      ),
+    [maxAddonDays],
+  );
+
+  // Итоговая сумма в AMD
   const calculatedTotalAMD = useMemo(() => {
     if (!carPriceCalculation) return 0;
 
@@ -165,13 +199,13 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
       .reduce((sum, addon) => {
         const days = Math.min(
           Math.max(1, selectedAddonDays[addon.id]),
-          rentalDays,
+          maxAddonDays,
         );
-        return sum + addon.pricePerDay * days;
+        return sum + (addon.priceAMD ?? addon.pricePerDay ?? 0) * days;
       }, 0);
 
     return carPriceCalculation.totalPrice + addonsTotalPrice;
-  }, [carPriceCalculation, addons, selectedAddonDays, rentalDays]);
+  }, [carPriceCalculation, addons, selectedAddonDays, maxAddonDays]);
 
   const isFormValid = useMemo(() => {
     return (
@@ -215,6 +249,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
         returnLocation: formData.returnLocation,
         selectedAddons,
         totalAmount: calculatedTotalAMD,
+        currency,
       });
 
       toast.success(t("successTitle"));
@@ -225,7 +260,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
         axios.isAxiosError<{ message?: string }>(error) &&
         error.response?.data?.message
           ? error.response.data.message
-          : "Error / Ошибка";
+          : t("errors.default");
 
       toast.error(message);
     } finally {
@@ -245,8 +280,8 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
 
   if (submitSuccess) {
     return (
-      <div className="max-w-xl mx-auto p-8 bg-gray-800 rounded-2xl border border-green-500/30 text-center shadow-2xl">
-        <h2 className="text-3xl font-bold text-orange-500 mb-4">
+      <div className="max-w-xl mx-auto p-8 bg-[#171717] rounded-2xl border border-green-500/30 text-center shadow-2xl">
+        <h2 className="text-3xl font-bold text-[#FF7A00] mb-4">
           {t("successTitle")}
         </h2>
         <p className="text-gray-300 text-lg mb-6">{t("successText")}</p>
@@ -256,6 +291,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
 
   return (
     <div className="max-w-xl mx-auto p-8 bg-[#0f1013] rounded-2xl border border-gray-700 shadow-2xl">
+      {/* Чистая шапка формы без дублирующего переключателя */}
       <div className="mb-6 border-b border-gray-700 pb-4">
         <h1 className="text-2xl font-bold text-white mb-1">
           {t("title")} {car.brand || `ID ${car.id}`}
@@ -263,7 +299,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
         <p className="text-sm text-gray-400">
           {t("statusLabel")}{" "}
           {isBaseAvailable ? (
-            <span className="text-orange-500 font-medium">
+            <span className="text-[#FF7A00] font-medium">
               {t("available")}
             </span>
           ) : (
@@ -285,7 +321,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
               value={formData.firstName}
               onChange={handleChange}
               placeholder={t("placeholders.firstName")}
-              className="w-full px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+              className="w-full px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:border-transparent transition"
               required
             />
           </div>
@@ -299,7 +335,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
               value={formData.lastName}
               onChange={handleChange}
               placeholder={t("placeholders.lastName")}
-              className="w-full px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+              className="w-full px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:border-transparent transition"
               required
             />
           </div>
@@ -316,7 +352,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
               value={formData.email}
               onChange={handleChange}
               placeholder="example@mail.com"
-              className="w-full px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+              className="w-full px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:border-transparent transition"
               required
             />
           </div>
@@ -330,7 +366,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
               value={formData.phone}
               onChange={handleChange}
               placeholder={t("placeholders.phone")}
-              className="w-full px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+              className="w-full px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:border-transparent transition"
               required
             />
           </div>
@@ -340,28 +376,28 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
 
         {/* Блок дат */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-  <DateTimePickerWithPrices
-    label={t("labels.pickupDate")}
-    value={formData.pickupDate}
-    minDate={minPickupDateTime}
-    onChange={(val) =>
-      setFormData((prev) => ({ ...prev, pickupDate: val }))
-    }
-    car={car}
-    currency={"AMD"} // "AMD" | "USD" | "RUB"
-  />
+          <DateTimePickerWithPrices
+            label={t("labels.pickupDate")}
+            value={formData.pickupDate}
+            minDate={minPickupDateTime}
+            onChange={(val) =>
+              setFormData((prev) => ({ ...prev, pickupDate: val }))
+            }
+            car={car}
+            currency={currency}
+          />
 
-  <DateTimePickerWithPrices
-    label={t("labels.returnDate")}
-    value={formData.returnDate}
-    minDate={formData.pickupDate || minPickupDateTime}
-    onChange={(val) =>
-      setFormData((prev) => ({ ...prev, returnDate: val }))
-    }
-    car={car}
-    currency={"AMD"}
-  />
-</div>
+          <DateTimePickerWithPrices
+            label={t("labels.returnDate")}
+            value={formData.returnDate}
+            minDate={formData.pickupDate || minPickupDateTime}
+            onChange={(val) =>
+              setFormData((prev) => ({ ...prev, returnDate: val }))
+            }
+            car={car}
+            currency={currency}
+          />
+        </div>
 
         {/* Блок локаций */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -373,7 +409,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
               name="pickupLocation"
               value={formData.pickupLocation}
               onChange={handleChange}
-              className="w-full h-10 px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+              className="w-full h-10 px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:border-transparent transition"
             >
               <option value="airport">{t("locations.airport")}</option>
               <option value="office">{t("locations.office")}</option>
@@ -388,7 +424,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
               name="returnLocation"
               value={formData.returnLocation}
               onChange={handleChange}
-              className="w-full h-10 px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+              className="w-full h-10 px-4 py-2.5 bg-gray-900 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:border-transparent transition"
             >
               <option value="office">{t("locations.office")}</option>
               <option value="airport">{t("locations.airport")}</option>
@@ -400,7 +436,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
         {addons.length > 0 && (
           <div className="space-y-3 pt-2">
             <label className="block text-sm font-medium text-gray-300">
-              {t("labels.addonsTitle") || "Дополнительные услуги"}
+              {t("labels.addonsTitle")}
             </label>
             <div className="space-y-2">
               {addons.map((addon) => {
@@ -412,7 +448,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
                     onClick={() => toggleAddon(addon.id)}
                     className={`flex items-center justify-between p-3.5 rounded-xl border transition cursor-pointer select-none ${
                       isSelected
-                        ? "bg-orange-500/10 border-orange-500 text-white"
+                        ? "bg-[#FF7A00]/10 border-[#FF7A00] text-white"
                         : "bg-gray-900 border-gray-700 text-gray-400 hover:border-gray-600"
                     }`}
                   >
@@ -421,7 +457,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => {}}
-                        className="w-4 h-4 accent-orange-500 rounded cursor-pointer"
+                        className="w-4 h-4 accent-[#FF7A00] rounded cursor-pointer"
                       />
                       <div>
                         <p
@@ -429,20 +465,22 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
                             isSelected ? "text-white" : "text-gray-200"
                           }`}
                         >
-                          {t(addon.labelKey)}
+                          {getAddonText(addon.labelKey)}
                         </p>
                         {addon.descKey && (
                           <p className="text-xs text-gray-400">
-                            {t(addon.descKey)}
+                            {getAddonText(addon.descKey)}
                           </p>
                         )}
                       </div>
                     </div>
                     <div className="text-right">
-                      <span className="text-sm font-semibold text-orange-500">
-                        +{addon.pricePerDay.toLocaleString("ru-RU")} ֏
+                      <span className="text-sm font-semibold text-[#FF7A00]">
+                        +{formatAMD(addon.priceAMD ?? addon.pricePerDay ?? 0)}
                       </span>
-                      <span className="text-xs text-gray-500 block">/день</span>
+                      <span className="text-xs text-gray-500 block">
+                        {t("labels.perDay")}
+                      </span>
                       {isSelected && (
                         <div
                           className="mt-2 flex items-center justify-end gap-2"
@@ -458,12 +496,12 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
                             id={`addon-days-${addon.id}`}
                             value={Math.min(
                               selectedDays,
-                              Math.max(1, rentalDays || selectedDays),
+                              maxAddonDays,
                             )}
                             onChange={(event) =>
                               updateAddonDays(addon.id, event.target.value)
                             }
-                            className="h-8 w-20 rounded-md border border-gray-700 bg-gray-950 px-2 text-sm text-white outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+                            className="h-8 w-20 rounded-md border border-gray-700 bg-gray-950 px-2 text-sm text-white outline-none focus:border-[#FF7A00] focus:ring-1 focus:ring-[#FF7A00]"
                           >
                             {addonDayOptions.map((day) => (
                               <option key={day} value={day}>
@@ -481,62 +519,56 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
           </div>
         )}
 
-        {/* Расширенный блок детализации цены с сезонностью */}
+        {/* Детализация цены */}
         {carPriceCalculation && rentalDays > 0 && (
           <div className="p-4 bg-gray-900 rounded-xl border border-gray-800 space-y-3">
-            {/* Плашка применённого сезона */}
             {carPriceCalculation.hasSeasonalRateApplied && (
-              <div className="flex items-center justify-between px-3 py-2 bg-orange-500/10 border border-orange-500/30 rounded-lg text-xs text-orange-400 font-medium">
-                <span>
-                  {t("seasonalRateApplied") || "Применён сезонный тариф"}
-                </span>
-                <span className="relative group cursor-pointer font-bold text-orange-400">
+              <div className="flex items-center justify-between px-3 py-2 bg-[#FF7A00]/10 border border-[#FF7A00]/30 rounded-lg text-xs text-[#FF7A00] font-medium">
+                <span>{t("seasonalRateApplied")}</span>
+                <span className="relative group cursor-pointer font-bold text-[#FF7A00]">
                   ⓘ
                   <span className="absolute bottom-full right-0 mb-2 hidden group-hover:block w-56 p-2 bg-gray-950 text-gray-300 text-[11px] rounded-md border border-gray-700 shadow-xl font-normal leading-tight z-20">
-                    {t("seasonalTooltip") ||
-                      "Цена зависит от спроса, праздников и дней недели."}
+                    {t("seasonalTooltip")}
                   </span>
                 </span>
               </div>
             )}
 
-            {/* Разбивка по дням аренды авто */}
             <div className="space-y-1.5 text-xs text-gray-300">
               <span className="text-gray-400 font-medium block mb-1">
-                {t("priceBreakdownTitle") || "Детализация аренды:"}
+                {t("priceBreakdownTitle")}
               </span>
               {carPriceCalculation.breakdown.map((item, idx) => (
                 <div key={idx} className="flex justify-between items-center">
                   <span className="text-gray-400">
-                    • {item.name} ({item.daysCount} дн. ×{" "}
-                    {item.pricePerDay.toLocaleString()} ֏)
+                    • {item.name} ({item.daysCount} {t("labels.dayUnit")} ×{" "}
+                    {formatAMD(item.pricePerDay)})
                   </span>
                   <span className="font-medium text-white">
-                    {item.subtotal.toLocaleString()} ֏
+                    {formatAMD(item.subtotal)}
                   </span>
                 </div>
               ))}
 
-              {/* Выбранные доп. услуги в детализации */}
               {addons
                 .filter((addon) => selectedAddonDays[addon.id])
                 .map((addon) => {
                   const days = Math.min(
                     Math.max(1, selectedAddonDays[addon.id]),
-                    rentalDays,
+                    maxAddonDays,
                   );
-                  const subtotal = addon.pricePerDay * days;
+                  const subtotal = (addon.priceAMD ?? addon.pricePerDay ?? 0) * days;
                   return (
                     <div
                       key={addon.id}
-                      className="flex justify-between items-center text-orange-400/90"
+                      className="flex justify-between items-center text-[#FF7A00]/90"
                     >
                       <span>
-                        • {t(addon.labelKey)} ({days} дн. ×{" "}
-                        {addon.pricePerDay.toLocaleString()} ֏)
+                        • {getAddonText(addon.labelKey)} ({days} {t("labels.dayUnit")} ×{" "}
+                        {formatAMD(addon.priceAMD ?? addon.pricePerDay ?? 0)})
                       </span>
                       <span className="font-medium">
-                        +{subtotal.toLocaleString()} ֏
+                        +{formatAMD(subtotal)}
                       </span>
                     </div>
                   );
@@ -545,18 +577,17 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
 
             <hr className="border-gray-800 my-2" />
 
-            {/* Итоговая сумма */}
             <div className="flex justify-between items-end pt-1">
               <div>
                 <span className="text-xs text-gray-400 block">
                   {t("totalForDays", { days: rentalDays })}
                 </span>
                 <span className="text-sm font-medium text-gray-200">
-                  {t("totalPriceLabel") || "Итоговая стоимость"}
+                  {t("totalPriceLabel")}
                 </span>
               </div>
-              <div className="text-2xl font-bold text-orange-500">
-                {calculatedTotalAMD.toLocaleString()} ֏
+              <div className="text-2xl font-bold text-[#FF7A00]">
+                {formatAMD(calculatedTotalAMD)}
               </div>
             </div>
           </div>
@@ -575,7 +606,7 @@ export default function BookingForm({ car, addons = [] }: BookingFormProps) {
           disabled={!isFormValid || isSubmitting}
           className={`w-full mt-4 py-3 px-4 rounded-xl font-semibold text-center transition shadow-lg ${
             isFormValid && !isSubmitting
-              ? "bg-orange-500 hover:bg-orange-600 text-white cursor-pointer active:scale-[0.99]"
+              ? "bg-[#FF7A00] hover:bg-[#e06c00] text-white cursor-pointer active:scale-[0.99]"
               : "bg-gray-700 text-gray-400 cursor-not-allowed"
           }`}
         >

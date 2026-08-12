@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import { format, isBefore, startOfDay } from "date-fns";
-import { ru } from "date-fns/locale";
+import { ru, enUS, hy } from "date-fns/locale";
+import { useLocale, useTranslations } from "next-intl";
 import { Calendar as CalendarIcon, Clock } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -21,6 +22,20 @@ interface DatePickerProps {
   car: Car;
   currency: Currency;
 }
+
+const dateFnsLocales: Record<string, typeof ru> = {
+  ru,
+  en: enUS,
+  am: hy,
+  hy,
+};
+
+// Символы поддерживаемых валют
+const CURRENCY_SYMBOLS: Record<Currency, string> = {
+  AMD: "֏",
+  USD: "$",
+  RUB: "₽",
+};
 
 // Вспомогательное форматирование больших чисел (30000 -> 30k)
 function formatCompactPrice(price: number): string {
@@ -48,7 +63,11 @@ export function DateTimePickerWithPrices({
   car,
   currency = "AMD",
 }: DatePickerProps) {
-  const currencySymbol = { AMD: "֏", USD: "$", RUB: "₽" }[currency];
+  const t = useTranslations("Booking");
+  const locale = useLocale();
+  const dateLocale = dateFnsLocales[locale] || ru;
+
+  const currencySymbol = CURRENCY_SYMBOLS[currency] || "֏";
   const currentDate = value ? new Date(value) : undefined;
   const timeValue = value ? format(new Date(value), "HH:mm") : "10:00";
 
@@ -80,20 +99,20 @@ export function DateTimePickerWithPrices({
       <Popover open={isOpen} onOpenChange={setIsOpen}>
         <PopoverTrigger
           type="button"
-          className="w-full h-12 px-4 py-2.5 rounded-xl border border-gray-700/80 bg-linear-to-r from-gray-900 via-gray-900 to-gray-800 text-white text-left shadow-[0_10px_30px_rgba(0,0,0,0.25)] transition-all duration-200 hover:border-orange-500/50 hover:shadow-[0_12px_35px_rgba(249,115,22,0.18)] focus:outline-none focus:ring-2 focus:ring-orange-500"
+          className="w-full h-12 px-4 py-2.5 rounded-xl border border-gray-700/80 bg-gradient-to-r from-gray-900 via-gray-900 to-gray-800 text-white text-left shadow-[0_10px_30px_rgba(0,0,0,0.25)] transition-all duration-200 hover:border-orange-500/50 hover:shadow-[0_12px_35px_rgba(249,115,22,0.18)] focus:outline-none focus:ring-2 focus:ring-orange-500"
         >
           <div className="flex items-center gap-2">
             <CalendarIcon className="w-4 h-4 text-orange-500" />
             <span>
               {currentDate
-                ? format(currentDate, "d MMM yyyy, HH:mm", { locale: ru })
-                : "Выберите дату"}
+                ? format(currentDate, "d MMM yyyy, HH:mm", { locale: dateLocale })
+                : t("placeholders.selectDate")}
             </span>
           </div>
         </PopoverTrigger>
 
         <PopoverContent
-          className="w-83 border border-gray-800/80 bg-linear-to-br from-[#0B0F17] via-[#111827] to-[#0B0F17] p-4 text-white shadow-[0_25px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl rounded-3xl"
+          className="w-83 border border-gray-800/80 bg-gradient-to-br from-[#0B0F17] via-[#111827] to-[#0B0F17] p-4 text-white shadow-[0_25px_80px_rgba(0,0,0,0.45)] backdrop-blur-xl rounded-3xl"
           align="start"
         >
           <Calendar
@@ -104,7 +123,7 @@ export function DateTimePickerWithPrices({
               setIsOpen(false);
             }}
             disabled={(date) => isBefore(date, startOfDay(minDateTime))}
-            locale={ru}
+            locale={dateLocale}
             className="rounded-2xl border-none p-0"
             classNames={{
               months: "w-full",
@@ -190,7 +209,7 @@ export function DateTimePickerWithPrices({
           <div className="pt-3 mt-3 border-t border-gray-800/80 flex items-center justify-between gap-3 font-sans">
             <div className="flex items-center gap-2 text-sm text-gray-400">
               <Clock className="w-4 h-4 text-orange-500" />
-              <span>Время:</span>
+              <span>{t("labels.time")}:</span>
             </div>
             <select
               value={timeValue}

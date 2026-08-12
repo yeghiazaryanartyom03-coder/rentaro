@@ -21,7 +21,17 @@ export async function POST(req: Request) {
             selectedAddons = [],
         } = body;
 
-        if (!carId || !firstName || !lastName || !phone || !email || !startDate || !endDate) {
+        if (
+            !carId ||
+            !firstName?.trim() ||
+            !lastName?.trim() ||
+            !phone?.trim() ||
+            !email?.trim() ||
+            !startDate ||
+            !endDate ||
+            !pickupLocation?.trim() ||
+            !returnLocation?.trim()
+        ) {
             return apiError("Missing required fields", 400);
         }
 
@@ -51,7 +61,7 @@ export async function POST(req: Request) {
                 year: true,
                 quantity: true,
                 priceAMD: true,
-                seasonalRate: true,
+                seasonalRates: true,
             },
         });
 
@@ -90,8 +100,16 @@ export async function POST(req: Request) {
 
         if (Array.isArray(selectedAddons) && selectedAddons.length > 0) {
             for (const selectedAddon of selectedAddons) {
+                if (
+                    typeof selectedAddon !== "string" &&
+                    (!selectedAddon || typeof selectedAddon !== "object")
+                ) {
+                    continue;
+                }
+
                 const id = typeof selectedAddon === "string" ? selectedAddon : selectedAddon.id;
-                const requestedDays = typeof selectedAddon === "string" ? rentalDays : selectedAddon.days;
+                const requestedDays =
+                    typeof selectedAddon === "string" ? rentalDays : Number(selectedAddon.days);
 
                 if (!id) {
                     continue;
@@ -110,11 +128,14 @@ export async function POST(req: Request) {
             ? await prisma.addon.findMany({
                 where: {
                     id: { in: selectedAddonIds },
+                    carId,
                     isAvailable: true,
                 },
                 select: {
                     id: true,
-                    pricePerDay: true,
+                    priceAMD: true,
+                    priceUSD: true,
+                    priceRUB: true,
                 },
             })
             : [];
@@ -126,7 +147,7 @@ export async function POST(req: Request) {
 
         const addonsTotalPrice = fetchedAddons.reduce((sum, addon) => {
             const days = selectedAddonDays.get(addon.id) ?? rentalDays;
-            return sum + addon.pricePerDay * days;
+            return sum + (addon.priceAMD ?? 0) * days;
         }, 0);
 
         // 4. Расчёт итоговой суммы
@@ -134,7 +155,7 @@ export async function POST(req: Request) {
             basePricePerDay: car.priceAMD,
             startDate: parsedStartDate,
             endDate: parsedEndDate,
-            seasonalRates: car.seasonalRate,
+            seasonalRates: car.seasonalRates ?? [],
         });
         const totalPrice = priceCalculation.totalPrice + addonsTotalPrice;
 
@@ -142,14 +163,14 @@ export async function POST(req: Request) {
         const booking = await prisma.booking.create({
             data: {
                 carId,
-                firstName,
-                lastName,
-                phone,
-                email,
+                firstName: firstName.trim(),
+                lastName: lastName.trim(),
+                phone: phone.trim(),
+                email: email.trim(),
                 startDate: parsedStartDate,
                 endDate: parsedEndDate,
-                pickupLocation,
-                returnLocation,
+                pickupLocation: pickupLocation.trim(),
+                returnLocation: returnLocation.trim(),
                 status: "pending",
                 totalPrice,
                 ...(addonSelectionsCreateInput.length > 0 && {

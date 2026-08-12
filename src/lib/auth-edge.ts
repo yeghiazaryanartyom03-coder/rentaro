@@ -13,7 +13,7 @@ export async function verifyAdminTokenEdge(token: string) {
     const { payload } = await jwtVerify(token, secret);
 
     return Boolean(payload);
-  } catch (error) {
+  } catch {
     return false;
   }
 }

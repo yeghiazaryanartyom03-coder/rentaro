@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
@@ -6,23 +5,15 @@ import { apiError } from "@/lib/apiError";
 import { isAdminRequest } from "@/lib/adminAuth";
 import { createCar } from "@/lib/carService";
 import { isBodyType, isFuelType, isGearboxType } from "@/lib/carFields";
+import { hasInvalidCarNumbers } from "@/lib/carValidation";
+import {
+  ALLOWED_IMAGE_TYPES,
+  buildSafeCarImageFileName,
+  CAR_UPLOAD_DIR,
+  MAX_FILE_SIZE_BYTES,
+} from "@/lib/carImageUpload";
+import { parseCarAddons } from "@/lib/carAddons";
 import type { BodyType, FuelType, GearboxType, LocalizedField, SeasonalRate } from "@/lib/types";
-
-const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const UPLOAD_DIR = path.join(process.cwd(), "public", "cars");
-
-function getFileExtension(fileName: string) {
-  const extension = path.extname(fileName).toLowerCase();
-  return extension || ".bin";
-}
-
-function buildSafeFileName(fileName: string) {
-  const extension = getFileExtension(fileName);
-  const baseName = path.basename(fileName, extension).replace(/[^a-zA-Z0-9_-]/g, "-");
-  const uniqueSuffix = randomUUID().slice(0, 8);
-  return `${baseName || "image"}-${uniqueSuffix}${extension}`;
-}
 
 function parseLocalizedField(value: FormDataEntryValue | null) {
   if (!value) {
@@ -74,7 +65,9 @@ function parseSeasonalRates(value: FormDataEntryValue | null) {
         typeof rate.name === "string" &&
         typeof rate.startDate === "string" &&
         typeof rate.endDate === "string" &&
-        typeof rate.pricePerDay === "number"
+        typeof rate.priceAMD === "number" &&
+        typeof rate.priceUSD === "number" &&
+        typeof rate.priceRUB === "number"
       );
     });
   } catch {
@@ -106,21 +99,26 @@ export async function POST(request: Request) {
     const color = parseLocalizedField(formData.get("color"));
     const description = parseLocalizedField(formData.get("description"));
     const seasonalRates = parseSeasonalRates(formData.get("seasonalRates"));
+    const addons = parseCarAddons(formData.get("addons"));
 
     if (
       !brand ||
       !model ||
       !color ||
       !description ||
+      !addons ||
       !isGearboxType(gearboxValue) ||
       !isBodyType(bodyValue) ||
       (fuelValue && !isFuelType(fuelValue)) ||
-      !Number.isFinite(year) ||
-      !Number.isFinite(priceAMD) ||
-      !Number.isFinite(priceUSD) ||
-      !Number.isFinite(priceRUB) ||
-      !Number.isFinite(quantity) ||
-      !Number.isFinite(seats)
+      hasInvalidCarNumbers({
+        year,
+        priceAMD,
+        priceUSD,
+        priceRUB,
+        quantity,
+        seats,
+        horsePower,
+      })
     ) {
       return apiError("Заполните обязательные поля автомобиля", 400);
     }
@@ -132,16 +130,17 @@ export async function POST(request: Request) {
     const normalizedSeasonalRates = seasonalRates.map((rate) => {
       const parsedStartDate = new Date(rate.startDate);
       const parsedEndDate = new Date(rate.endDate);
-      const pricePerDay = Number(rate.pricePerDay ?? 0);
+      const priceAMD = Number(rate.priceAMD ?? 0);
+      const priceUSD = Number(rate.priceUSD ?? 0);
+      const priceRUB = Number(rate.priceRUB ?? 0);
 
       return {
         name: rate.name.trim(),
         startDate: parsedStartDate,
         endDate: parsedEndDate,
-        pricePerDay,
-        priceAMD: pricePerDay,
-        priceUSD: pricePerDay,
-        priceRUB: pricePerDay,
+        priceAMD,
+        priceUSD,
+        priceRUB,
         priority: 1,
       };
     });
@@ -149,8 +148,12 @@ export async function POST(request: Request) {
     const hasInvalidSeasonalRate = normalizedSeasonalRates.some((rate) => {
       return (
         !rate.name ||
-        !Number.isFinite(rate.pricePerDay) ||
-        rate.pricePerDay <= 0 ||
+        !Number.isFinite(rate.priceAMD) ||
+        rate.priceAMD <= 0 ||
+        !Number.isFinite(rate.priceUSD) ||
+        rate.priceUSD <= 0 ||
+        !Number.isFinite(rate.priceRUB) ||
+        rate.priceRUB <= 0 ||
         Number.isNaN(rate.startDate.getTime()) ||
         Number.isNaN(rate.endDate.getTime()) ||
         rate.startDate >= rate.endDate
@@ -161,7 +164,7 @@ export async function POST(request: Request) {
       return apiError("Проверьте сезонные тарифы", 400);
     }
 
-    await mkdir(UPLOAD_DIR, { recursive: true });
+    await mkdir(CAR_UPLOAD_DIR, { recursive: true });
 
     const uploadedImagePaths: Array<{ url: string }> = [];
 
@@ -174,8 +177,8 @@ export async function POST(request: Request) {
         return apiError("Размер файла не должен превышать 5 МБ", 400);
       }
 
-      const safeFileName = buildSafeFileName(file.name);
-      const destinationPath = path.join(UPLOAD_DIR, safeFileName);
+      const safeFileName = buildSafeCarImageFileName(file);
+      const destinationPath = path.join(CAR_UPLOAD_DIR, safeFileName);
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
 
@@ -201,6 +204,7 @@ export async function POST(request: Request) {
       seats,
       images: uploadedImagePaths,
       seasonalRates: normalizedSeasonalRates,
+      addons,
     });
 
     return NextResponse.json(car);

@@ -1,6 +1,4 @@
-// src/app/[locale]/layout.tsx
 import type { Metadata } from "next";
-import { Manrope } from "next/font/google";
 import { SiteNav } from "./components/SiteNav";
 import "./globals.css"; 
 import { Toaster } from "sonner";
@@ -11,14 +9,13 @@ import { locales } from "@/navigation";
 
 import { CurrencyProvider } from "@/app/[locale]/context/CurrencyContext";
 
-const manrope = Manrope({
-  variable: "--font-manrope",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
   title: "Rentaro | Каталог автомобилей",
   description: "Премиальный каталог автомобилей Rentaro",
+  icons: {
+    icon: "/rentaro-logo.ico",
+    shortcut: "/rentaro-logo.ico",
+  },
 };
 
 export default async function RootLayout({
@@ -39,14 +36,15 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
-      className={`${manrope.variable} h-full antialiased`}
+      className="w-full antialiased"
     >
-      <body className={`min-h-full bg-[#0B0B0B] text-white ${manrope.className}`}>
+      <body className="flex min-h-screen w-full flex-col bg-[#0B0B0B] text-white">
         <NextIntlClientProvider messages={messages} locale={locale}>
-          {/* 2. Оборачиваем в CurrencyProvider, чтобы контекст был доступен везде */}
           <CurrencyProvider>
             <SiteNav />
-            {children}
+            <div className="w-full flex-1">
+              {children}
+            </div>
             <Toaster richColors position="top-right" closeButton />
           </CurrencyProvider>
         </NextIntlClientProvider>

@@ -28,14 +28,14 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-[#0B0B0B] px-4 py-16 sm:px-6 lg:px-8">
+    <main className="grid min-h-[calc(100svh-8rem)] place-items-center bg-[#0B0B0B] px-4 py-8 sm:min-h-dvh sm:px-6 sm:py-16 lg:px-8">
       <div className="w-full max-w-125">
-        <div className="rounded-2xl border border-[#2A2A2A] bg-[#171717] p-7 shadow-[0_0_0_1px_rgba(255,122,0,0.04),0_18px_60px_rgba(0,0,0,0.35)] sm:p-8">
-          <div className="mb-8 border-b border-[#2A2A2A] pb-6">
+        <div className="rounded-xl border border-[#2A2A2A] bg-[#171717] p-5 shadow-[0_0_0_1px_rgba(255,122,0,0.04),0_18px_60px_rgba(0,0,0,0.35)] sm:rounded-2xl sm:p-8">
+          <div className="mb-6 border-b border-[#2A2A2A] pb-5 sm:mb-8 sm:pb-6">
             <p className="text-sm font-medium uppercase tracking-[0.24em] text-[#FF7A00]">
               Admin access
             </p>
-            <h1 className="mt-3 text-3xl font-semibold text-white">Вход в панель</h1>
+            <h1 className="mt-3 text-2xl font-semibold text-white sm:text-3xl">Вход в панель</h1>
             <p className="mt-2 text-sm text-[#A3A3A3]">
               Введите учетные данные администратора.
             </p>
