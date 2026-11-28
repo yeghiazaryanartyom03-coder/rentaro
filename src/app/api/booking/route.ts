@@ -9,6 +9,16 @@ import {
 } from "@/lib/addonPricing";
 import type { CreateBookingRequestBody } from "@/lib/types";
 
+class BookingRequestError extends Error {
+    constructor(
+        message: string,
+        readonly status: number,
+    ) {
+        super(message);
+        this.name = "BookingRequestError";
+    }
+}
+
 export async function POST(req: Request) {
     try {
         const body: CreateBookingRequestBody = await req.json();
@@ -55,49 +65,6 @@ export async function POST(req: Request) {
             return apiError("Booking dates cannot be in the past", 400);
         }
 
-        // 1. Добавляем priceAMD в выборку
-        const car = await prisma.car.findUnique({
-            where: { id: carId },
-            select: {
-                id: true,
-                brand: true,
-                model: true,
-                year: true,
-                quantity: true,
-                priceAMD: true,
-                seasonalRates: true,
-                durationRates: true,
-            },
-        });
-
-        if (!car) {
-            return apiError("Car not found", 404);
-        }
-
-        if (car.quantity <= 0) {
-            return apiError("Car is not available", 400);
-        }
-
-        const conflictingBookingsCount = await prisma.booking.count({
-            where: {
-                carId,
-                status: {
-                    not: "cancelled",
-                },
-                startDate: {
-                    lt: parsedEndDate,
-                },
-                endDate: {
-                    gt: parsedStartDate,
-                },
-            },
-        });
-
-        if (conflictingBookingsCount >= car.quantity) {
-            return apiError("The selected dates are already booked", 400);
-        }
-
-        // 2. Расчёт количества дней аренды
         const diffMs = parsedEndDate.getTime() - parsedStartDate.getTime();
         const rentalDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 
@@ -130,95 +97,147 @@ export async function POST(req: Request) {
             }
         }
 
-        const selectedAddonIds = [...selectedAddonDays.keys()];
-        const fetchedAddons = await prisma.addon.findMany({
-            where: {
-                carId,
-                isAvailable: true,
-                OR: [
-                    ...(selectedAddonIds.length > 0
-                        ? [{ id: { in: selectedAddonIds } }]
-                        : []),
-                    { slug: { in: [...REQUIRED_ADDON_SLUGS] } },
-                ],
-            },
-            select: {
-                id: true,
-                slug: true,
-                priceAMD: true,
-                priceUSD: true,
-                priceRUB: true,
-            },
-        });
+        const booking = await prisma.$transaction(async (tx) => {
+            // Serialize booking attempts for the same car. The transaction-level
+            // advisory lock is released automatically on commit or rollback.
+            await tx.$queryRaw`
+                SELECT pg_advisory_xact_lock(hashtextextended(${carId}, 0))
+            `;
 
-        const addonSelectionsCreateInput = fetchedAddons.map((addon) => ({
-            addonId: addon.id,
-            days: getAddonBillableDays({
-                slug: addon.slug,
-                requestedDays: selectedAddonDays.get(addon.id) ?? 1,
-                rentalDays,
-            }),
-        }));
-
-        const addonsTotalPrice = fetchedAddons.reduce((sum, addon) => {
-            const days = getAddonBillableDays({
-                slug: addon.slug,
-                requestedDays: selectedAddonDays.get(addon.id) ?? 1,
-                rentalDays,
+            const car = await tx.car.findUnique({
+                where: { id: carId },
+                select: {
+                    id: true,
+                    brand: true,
+                    model: true,
+                    year: true,
+                    quantity: true,
+                    priceAMD: true,
+                    seasonalRates: true,
+                    durationRates: true,
+                },
             });
-            return sum + (addon.priceAMD ?? 0) * days;
-        }, 0);
 
-        // 4. Расчёт итоговой суммы
-        const priceCalculation = calculateBookingPrice({
-            basePricePerDay: car.priceAMD,
-            startDate: parsedStartDate,
-            endDate: parsedEndDate,
-            seasonalRates: car.seasonalRates ?? [],
-            durationRates: car.durationRates ?? [],
-        });
-        const totalPrice = priceCalculation.totalPrice + addonsTotalPrice;
+            if (!car) {
+                throw new BookingRequestError("Car not found", 404);
+            }
 
-        // 5. Создание бронирования с учётом цены и доп. услуг
-        const booking = await prisma.booking.create({
-            data: {
-                carId,
-                firstName: firstName.trim(),
-                lastName: lastName.trim(),
-                phone: phone.trim(),
-                email: email.trim(),
+            if (car.quantity <= 0) {
+                throw new BookingRequestError("Car is not available", 400);
+            }
+
+            const conflictingBookingsCount = await tx.booking.count({
+                where: {
+                    carId,
+                    status: {
+                        not: "cancelled",
+                    },
+                    startDate: {
+                        lt: parsedEndDate,
+                    },
+                    endDate: {
+                        gt: parsedStartDate,
+                    },
+                },
+            });
+
+            if (conflictingBookingsCount >= car.quantity) {
+                throw new BookingRequestError(
+                    "The selected dates are already booked",
+                    400,
+                );
+            }
+
+            const selectedAddonIds = [...selectedAddonDays.keys()];
+            const fetchedAddons = await tx.addon.findMany({
+                where: {
+                    carId,
+                    isAvailable: true,
+                    OR: [
+                        ...(selectedAddonIds.length > 0
+                            ? [{ id: { in: selectedAddonIds } }]
+                            : []),
+                        { slug: { in: [...REQUIRED_ADDON_SLUGS] } },
+                    ],
+                },
+                select: {
+                    id: true,
+                    slug: true,
+                    priceAMD: true,
+                },
+            });
+
+            const addonSelectionsCreateInput = fetchedAddons.map((addon) => ({
+                addonId: addon.id,
+                days: getAddonBillableDays({
+                    slug: addon.slug,
+                    requestedDays: selectedAddonDays.get(addon.id) ?? 1,
+                    rentalDays,
+                }),
+            }));
+
+            const addonsTotalPrice = fetchedAddons.reduce((sum, addon) => {
+                const days = getAddonBillableDays({
+                    slug: addon.slug,
+                    requestedDays: selectedAddonDays.get(addon.id) ?? 1,
+                    rentalDays,
+                });
+                return sum + (addon.priceAMD ?? 0) * days;
+            }, 0);
+
+            const priceCalculation = calculateBookingPrice({
+                basePricePerDay: car.priceAMD,
                 startDate: parsedStartDate,
                 endDate: parsedEndDate,
-                pickupLocation: pickupLocation.trim(),
-                returnLocation: returnLocation.trim(),
-                status: "pending",
-                totalPrice,
-                ...(addonSelectionsCreateInput.length > 0 && {
+                seasonalRates: car.seasonalRates ?? [],
+                durationRates: car.durationRates ?? [],
+            });
+            const totalPrice = priceCalculation.totalPrice + addonsTotalPrice;
+
+            return tx.booking.create({
+                data: {
+                    carId,
+                    firstName: firstName.trim(),
+                    lastName: lastName.trim(),
+                    phone: phone.trim(),
+                    email: email.trim(),
+                    startDate: parsedStartDate,
+                    endDate: parsedEndDate,
+                    pickupLocation: pickupLocation.trim(),
+                    returnLocation: returnLocation.trim(),
+                    status: "pending",
+                    totalPrice,
+                    ...(addonSelectionsCreateInput.length > 0 && {
+                        addonSelections: {
+                            create: addonSelectionsCreateInput,
+                        },
+                    }),
+                },
+                include: {
+                    car: {
+                        select: {
+                            brand: true,
+                            model: true,
+                            year: true,
+                        },
+                    },
                     addonSelections: {
-                        create: addonSelectionsCreateInput,
-                    },
-                }),
-            },
-            include: {
-                car: {
-                    select: {
-                        brand: true,
-                        model: true,
-                        year: true,
+                        include: {
+                            addon: true,
+                        },
                     },
                 },
-                addonSelections: {
-                    include: {
-                        addon: true,
-                    },
-                },
-            },
+            });
         });
 
         await sendBookingNotificationEmail(booking);
 
         return NextResponse.json({ message: "Booking successfully created", data: booking }, { status: 201 });
     } catch (error: unknown) {
+        if (error instanceof BookingRequestError) {
+            return apiError(error.message, error.status);
+        }
+
         console.error("Booking creation error:", error);
         return apiError("Something went wrong", 500);
     }
