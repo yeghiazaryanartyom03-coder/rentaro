@@ -59,10 +59,11 @@ model Car {
 }
 
 model Image {
-  id    String @id @default(uuid())
-  url   String
-  carId String
-  car   Car    @relation(fields: [carId], references: [id])
+  id         String  @id @default(uuid())
+  url        String
+  storageKey String?
+  carId      String
+  car        Car     @relation(fields: [carId], references: [id])
 }
 
 model Booking {

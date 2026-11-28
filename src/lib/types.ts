@@ -98,6 +98,7 @@ export type CarWithImages = Car & {
 export interface Image {
   id: string;
   url: string;
+  storageKey?: string | null;
   carId: string;
 }
 

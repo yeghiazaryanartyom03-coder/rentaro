@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { mkdir, writeFile } from "fs/promises";
-import path from "path";
 import { apiError } from "@/lib/apiError";
 import { isAdminRequest } from "@/lib/adminAuth";
 import { createCar } from "@/lib/carService";
 import { isBodyType, isFuelType, isGearboxType } from "@/lib/carFields";
 import { hasInvalidCarNumbers } from "@/lib/carValidation";
 import {
-  ALLOWED_IMAGE_TYPES,
-  buildSafeCarImageFileName,
-  CAR_UPLOAD_DIR,
-  MAX_FILE_SIZE_BYTES,
+  deleteCarImage,
+  uploadCarImage,
+  validateCarImage,
 } from "@/lib/carImageUpload";
+import type { StoredCarImage } from "@/lib/carImageUpload";
 import { parseCarAddons } from "@/lib/carAddons";
 import {
   hasInvalidDurationRate,
@@ -119,51 +117,53 @@ export async function POST(request: Request) {
       return apiError("Проверьте тарифы по длительности аренды", 400);
     }
 
-    await mkdir(CAR_UPLOAD_DIR, { recursive: true });
-
-    const uploadedImagePaths: Array<{ url: string }> = [];
-
     for (const file of files) {
-      if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-        return apiError("Поддерживаются только изображения JPEG, PNG и WEBP", 400);
+      const validationError = validateCarImage(file);
+
+      if (validationError) {
+        return apiError(validationError, 400);
       }
-
-      if (file.size > MAX_FILE_SIZE_BYTES) {
-        return apiError("Размер файла не должен превышать 5 МБ", 400);
-      }
-
-      const safeFileName = buildSafeCarImageFileName(file);
-      const destinationPath = path.join(CAR_UPLOAD_DIR, safeFileName);
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-
-      await writeFile(destinationPath, buffer);
-      uploadedImagePaths.push({ url: `/cars/${safeFileName}` });
     }
 
-    const car = await createCar({
-      brand,
-      model,
-      year,
-      priceAMD,
-      priceUSD,
-      priceRUB,
-      fuel,
-      gearbox,
-      body,
-      color,
-      engine,
-      horsePower,
-      quantity,
-      description,
-      seats,
-      images: uploadedImagePaths,
-      seasonalRates: normalizedSeasonalRates,
-      durationRates: normalizedDurationRates,
-      addons,
-    });
+    const uploadedImages: StoredCarImage[] = [];
 
-    return NextResponse.json(car);
+    try {
+      for (const file of files) {
+        uploadedImages.push(await uploadCarImage(file));
+      }
+    } catch (uploadError) {
+      await Promise.allSettled(uploadedImages.map((image) => deleteCarImage(image)));
+      throw uploadError;
+    }
+
+    try {
+      const car = await createCar({
+        brand,
+        model,
+        year,
+        priceAMD,
+        priceUSD,
+        priceRUB,
+        fuel,
+        gearbox,
+        body,
+        color,
+        engine,
+        horsePower,
+        quantity,
+        description,
+        seats,
+        images: uploadedImages,
+        seasonalRates: normalizedSeasonalRates,
+        durationRates: normalizedDurationRates,
+        addons,
+      });
+
+      return NextResponse.json(car);
+    } catch (databaseError) {
+      await Promise.allSettled(uploadedImages.map((image) => deleteCarImage(image)));
+      throw databaseError;
+    }
   } catch (error) {
     console.error("Ошибка создания автомобиля:", error);
     return apiError("Не удалось создать автомобиль", 500);

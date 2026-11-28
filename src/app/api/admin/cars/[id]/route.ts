@@ -2,16 +2,14 @@ import { NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
 import { isAdminRequest } from "@/lib/adminAuth";
 import { prisma } from "@/lib/prisma";
-import fs from "fs/promises";
-import path from "path";
 import { isBodyType, isFuelType, isGearboxType } from "@/lib/carFields";
 import { hasInvalidCarNumbers } from "@/lib/carValidation";
 import {
-  ALLOWED_IMAGE_TYPES,
-  buildSafeCarImageFileName,
-  CAR_UPLOAD_DIR,
-  MAX_FILE_SIZE_BYTES,
+  deleteCarImage,
+  uploadCarImage,
+  validateCarImage,
 } from "@/lib/carImageUpload";
+import type { StoredCarImage } from "@/lib/carImageUpload";
 import { parseCarAddons } from "@/lib/carAddons";
 import {
   hasInvalidDurationRate,
@@ -66,51 +64,6 @@ function parseStringArray(value: FormDataEntryValue | null) {
     return parsed.filter((item): item is string => typeof item === "string");
   } catch {
     return [];
-  }
-}
-
-async function uploadCarImage(file: File) {
-  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-    return {
-      error: apiError("Поддерживаются только изображения JPEG, PNG и WEBP", 400),
-    };
-  }
-
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    return {
-      error: apiError("Размер файла не должен превышать 5 МБ", 400),
-    };
-  }
-
-  const safeFileName = buildSafeCarImageFileName(file);
-  const destinationPath = path.join(CAR_UPLOAD_DIR, safeFileName);
-  const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
-
-  await fs.writeFile(destinationPath, buffer);
-
-  return {
-    path: { url: `/cars/${safeFileName}` },
-  };
-}
-
-async function deleteLocalCarImage(imageUrl: string) {
-  if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
-    return;
-  }
-
-  try {
-    const filePath = path.join(process.cwd(), "public", imageUrl);
-    await fs.unlink(filePath);
-  } catch (fileError) {
-    const error = fileError as NodeJS.ErrnoException;
-
-    if (error.code === "ENOENT") {
-      console.warn(`Файл уже удален с диска или не найден: ${imageUrl}`);
-      return;
-    }
-
-    console.error(`Не удалось стереть файл ${imageUrl}:`, error);
   }
 }
 
@@ -221,32 +174,35 @@ export async function PATCH(
       return apiError("Проверьте тарифы по длительности аренды", 400);
     }
 
-    await fs.mkdir(CAR_UPLOAD_DIR, { recursive: true });
+    for (const file of [...files, ...replacementFiles]) {
+      const validationError = validateCarImage(file);
 
-    const uploadedImagePaths: Array<{ url: string }> = [];
-    const replacementUploads: Array<{ id: string; url: string }> = [];
-
-    for (const file of files) {
-      const upload = await uploadCarImage(file);
-
-      if (upload.error) {
-        return upload.error;
+      if (validationError) {
+        return apiError(validationError, 400);
       }
-
-      uploadedImagePaths.push(upload.path);
     }
 
-    for (const [index, file] of replacementFiles.entries()) {
-      const upload = await uploadCarImage(file);
+    const uploadedImages: StoredCarImage[] = [];
+    const replacementUploads: Array<StoredCarImage & { id: string }> = [];
 
-      if (upload.error) {
-        return upload.error;
+    try {
+      for (const file of files) {
+        const upload = await uploadCarImage(file);
+        uploadedImages.push(upload);
       }
 
-      replacementUploads.push({
-        id: replacementImageIds[index],
-        url: upload.path.url,
-      });
+      for (const [index, file] of replacementFiles.entries()) {
+        const upload = await uploadCarImage(file);
+        replacementUploads.push({
+          id: replacementImageIds[index],
+          ...upload,
+        });
+      }
+    } catch (uploadError) {
+      await Promise.allSettled(
+        [...uploadedImages, ...replacementUploads].map((image) => deleteCarImage(image)),
+      );
+      throw uploadError;
     }
 
     const imagesToDelete = hasImageSync
@@ -256,94 +212,103 @@ export async function PATCH(
       replacementImageIdSet.has(image.id),
     );
 
-    const car = await prisma.$transaction(async (tx) => {
-      await tx.seasonalRate.deleteMany({ where: { carId } });
-      await tx.durationRate.deleteMany({ where: { carId } });
-      await tx.addon.deleteMany({ where: { carId } });
+    let car;
 
-      if (imagesToDelete.length > 0) {
-        await tx.image.deleteMany({
-          where: { id: { in: imagesToDelete.map((image) => image.id) } },
+    try {
+      car = await prisma.$transaction(async (tx) => {
+        await tx.seasonalRate.deleteMany({ where: { carId } });
+        await tx.durationRate.deleteMany({ where: { carId } });
+        await tx.addon.deleteMany({ where: { carId } });
+
+        if (imagesToDelete.length > 0) {
+          await tx.image.deleteMany({
+            where: { id: { in: imagesToDelete.map((image) => image.id) } },
+          });
+        }
+
+        for (const image of replacementUploads) {
+          await tx.image.update({
+            where: { id: image.id },
+            data: {
+              url: image.url,
+              storageKey: image.storageKey,
+            },
+          });
+        }
+
+        return tx.car.update({
+          where: { id: carId },
+          data: {
+            brand,
+            model,
+            year,
+            priceAMD,
+            priceUSD,
+            priceRUB,
+            fuel,
+            gearbox,
+            body,
+            color,
+            engine,
+            horsePower,
+            quantity,
+            description,
+            seats,
+            ...(uploadedImages.length > 0
+              ? {
+                  images: {
+                    create: uploadedImages,
+                  },
+                }
+              : {}),
+            ...(normalizedSeasonalRates.length > 0
+              ? {
+                  seasonalRates: {
+                    create: normalizedSeasonalRates,
+                  },
+                }
+              : {}),
+            ...(normalizedDurationRates.length > 0
+              ? {
+                  durationRates: {
+                    create: normalizedDurationRates,
+                  },
+                }
+              : {}),
+            ...(addons.length > 0
+              ? {
+                  addons: {
+                    create: addons.map((addon) => ({
+                      slug: addon.slug,
+                      labelKey: addon.labelKey,
+                      descKey: addon.descKey,
+                      priceAMD: addon.priceAMD,
+                      priceUSD: addon.priceUSD,
+                      priceRUB: addon.priceRUB,
+                      isAvailable: addon.isAvailable,
+                    })),
+                  },
+                }
+              : {}),
+          },
+          include: {
+            images: true,
+            seasonalRates: true,
+            durationRates: true,
+            addons: true,
+          },
         });
-      }
-
-      for (const image of replacementUploads) {
-        await tx.image.update({
-          where: { id: image.id },
-          data: { url: image.url },
-        });
-      }
-
-      const updatedCar = await tx.car.update({
-        where: { id: carId },
-        data: {
-          brand,
-          model,
-          year,
-          priceAMD,
-          priceUSD,
-          priceRUB,
-          fuel,
-          gearbox,
-          body,
-          color,
-          engine,
-          horsePower,
-          quantity,
-          description,
-          seats,
-          ...(uploadedImagePaths.length > 0
-            ? {
-                images: {
-                  create: uploadedImagePaths,
-                },
-              }
-            : {}),
-          ...(normalizedSeasonalRates.length > 0
-            ? {
-                seasonalRates: {
-                  create: normalizedSeasonalRates,
-                },
-              }
-            : {}),
-          ...(normalizedDurationRates.length > 0
-            ? {
-                durationRates: {
-                  create: normalizedDurationRates,
-                },
-              }
-            : {}),
-          ...(addons.length > 0
-            ? {
-                addons: {
-                  create: addons.map((addon) => ({
-                    slug: addon.slug,
-                    labelKey: addon.labelKey,
-                    descKey: addon.descKey,
-                    priceAMD: addon.priceAMD,
-                    priceUSD: addon.priceUSD,
-                    priceRUB: addon.priceRUB,
-                    isAvailable: addon.isAvailable,
-                  })),
-                },
-              }
-            : {}),
-        },
-        include: {
-          images: true,
-          seasonalRates: true,
-          durationRates: true,
-          addons: true,
-        },
       });
+    } catch (databaseError) {
+      await Promise.allSettled(
+        [...uploadedImages, ...replacementUploads].map((image) => deleteCarImage(image)),
+      );
+      throw databaseError;
+    }
 
-      return updatedCar;
-    });
-
-    await Promise.all([
-      ...imagesToDelete.map((image) => deleteLocalCarImage(image.url)),
-      ...imagesToReplace.map((image) => deleteLocalCarImage(image.url)),
-    ]);
+    await Promise.allSettled(
+      [...imagesToDelete, ...imagesToReplace].map((image) => deleteCarImage(image)),
+    );
 
     return NextResponse.json(car);
   } catch (error) {
@@ -396,8 +361,8 @@ export async function DELETE(
       await tx.car.delete({ where: { id: carId } });
     });
 
-    await Promise.all(
-      existingCar.images.map((image) => deleteLocalCarImage(image.url)),
+    await Promise.allSettled(
+      existingCar.images.map((image) => deleteCarImage(image)),
     );
 
     return NextResponse.json({ success: true });

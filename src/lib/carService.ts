@@ -25,7 +25,7 @@ export type CreateCarInput = {
   quantity: number;
   description?: Prisma.InputJsonValue | null;
   seats: number;
-  images?: Array<{ url: string }>;
+  images?: Array<{ url: string; storageKey?: string | null }>;
   seasonalRates?: SeasonalRateInput[];
   durationRates?: DurationRateInput[];
   addons?: CarAddonInput[];
@@ -85,7 +85,10 @@ export async function createCar(data: CreateCarInput) {
       ...(images && images.length > 0
         ? {
             images: {
-              create: images.map((image) => ({ url: image.url })),
+              create: images.map((image) => ({
+                url: image.url,
+                storageKey: image.storageKey,
+              })),
             },
           }
         : {}),
