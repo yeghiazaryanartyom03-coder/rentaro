@@ -18,7 +18,8 @@ Open [http://localhost:3000](http://localhost:3000). In development, car images 
 
 Production requires the following services and variables:
 
-- PostgreSQL: `DATABASE_URL`
+- PostgreSQL runtime: pooled `DATABASE_URL`
+- PostgreSQL migrations: direct `DIRECT_URL`
 - Cloudinary: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 - Resend: `RESEND_API_KEY`, `BOOKING_NOTIFICATION_FROM`, `BOOKING_NOTIFICATION_TO`
 - Admin authentication: `ADMIN_LOGIN`, `ADMIN_PASSWORD`, `JWT_SECRET`, `AUTH_COOKIE_NAME`
