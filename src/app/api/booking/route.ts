@@ -101,7 +101,7 @@ export async function POST(req: Request) {
             // Serialize booking attempts for the same car. The transaction-level
             // advisory lock is released automatically on commit or rollback.
             await tx.$queryRaw`
-                SELECT pg_advisory_xact_lock(hashtextextended(${carId}, 0))
+                SELECT pg_advisory_xact_lock(hashtextextended(${carId}, 0)) IS NULL AS acquired
             `;
 
             const car = await tx.car.findUnique({

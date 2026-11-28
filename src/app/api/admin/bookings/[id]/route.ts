@@ -5,7 +5,7 @@ import { deleteBooking, updateBookingStatus, type BookingStatus } from "@/lib/bo
 
 export async function PATCH(
   request: Request,
-  { params }: { params: Promise<{ id: string }> | { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     if (!(await isAdminRequest())) {
@@ -31,7 +31,7 @@ export async function PATCH(
 
 export async function DELETE(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> | { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     if (!(await isAdminRequest())) {
