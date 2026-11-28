@@ -27,6 +27,7 @@ Production requires the following services and variables:
 Before starting a production deployment, run:
 
 ```bash
+npm run env:check
 npx prisma migrate deploy
 npm run build
 npm start

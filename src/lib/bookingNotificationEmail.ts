@@ -30,9 +30,6 @@ type BookingNotificationData = {
   }>;
 };
 
-const BOOKING_NOTIFICATION_EMAIL =
-  process.env.BOOKING_NOTIFICATION_EMAIL ?? "yeghiazaryan.artyom.03@gmail.com";
-
 function formatDate(date: Date) {
   return new Intl.DateTimeFormat("ru-RU", {
     year: "numeric",
@@ -126,13 +123,16 @@ function formatPrice(price: number | null | undefined) {
 
 export async function sendBookingNotificationEmail(booking: BookingNotificationData) {
   const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.BOOKING_NOTIFICATION_FROM;
+  const to = process.env.BOOKING_NOTIFICATION_TO;
 
-  if (!apiKey) {
-    console.warn("Booking notification email skipped: RESEND_API_KEY is not configured.");
+  if (!apiKey || !from || !to) {
+    console.warn(
+      "Booking notification email skipped: RESEND_API_KEY, BOOKING_NOTIFICATION_FROM or BOOKING_NOTIFICATION_TO is not configured.",
+    );
     return;
   }
 
-  const from = process.env.BOOKING_NOTIFICATION_FROM ?? "Rentaro <onboarding@resend.dev>";
   const carName = `${booking.car.brand} ${booking.car.model}`;
 
   try {
@@ -140,7 +140,7 @@ export async function sendBookingNotificationEmail(booking: BookingNotificationD
     "https://api.resend.com/emails",
     {
       from,
-      to: BOOKING_NOTIFICATION_EMAIL,
+      to,
       reply_to: booking.email,
       subject: `New booking: ${carName}`,
       text: formatBookingText(booking),
