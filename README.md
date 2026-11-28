@@ -40,6 +40,8 @@ The checked-in `railway.json` configures Railpack, runs Prisma migrations before
 
 ## Checks
 
+GitHub Actions runs the same checks on every push to `main` and on pull requests using Node.js 22.
+
 ```bash
 npm test
 npm run lint
