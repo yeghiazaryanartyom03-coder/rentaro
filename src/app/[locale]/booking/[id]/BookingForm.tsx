@@ -3,11 +3,11 @@
 import { useCallback, useState, useMemo } from "react";
 import { type Car, type Addon } from "@/lib/types";
 import { calculateBookingPrice } from "@/lib/pricing";
-import axios from "axios";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useCurrency } from "@/app/[locale]/context/CurrencyContext";
 import { isTranslationAddonLabel } from "@/lib/carAddons";
+import { ApiRequestError, requestJson } from "@/lib/apiClient";
 import {
   getAddonBillableDays,
   isOneTimeAddon,
@@ -278,19 +278,22 @@ export default function BookingForm({
     setIsSubmitting(true);
 
     try {
-      await axios.post("/api/booking", {
-        carId: car.id,
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        email: formData.email,
-        phone: formData.phone,
-        startDate: formData.pickupDate,
-        endDate: formData.returnDate,
-        pickupLocation: formData.pickupLocation,
-        returnLocation: formData.returnLocation,
-        selectedAddons,
-        totalAmount: calculatedTotalAMD,
-        currency,
+      await requestJson("/api/booking", {
+        method: "POST",
+        json: {
+          carId: car.id,
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          email: formData.email,
+          phone: formData.phone,
+          startDate: formData.pickupDate,
+          endDate: formData.returnDate,
+          pickupLocation: formData.pickupLocation,
+          returnLocation: formData.returnLocation,
+          selectedAddons,
+          totalAmount: calculatedTotalAMD,
+          currency,
+        },
       });
 
       toast.success(t("successTitle"));
@@ -298,10 +301,7 @@ export default function BookingForm({
     } catch (error: unknown) {
       console.error("Ошибка при бронировании:", error);
       const message =
-        axios.isAxiosError<{ message?: string }>(error) &&
-        error.response?.data?.message
-          ? error.response.data.message
-          : t("errors.default");
+        error instanceof ApiRequestError ? error.message : t("errors.default");
 
       toast.error(message);
     } finally {

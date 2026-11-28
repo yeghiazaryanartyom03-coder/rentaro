@@ -2,8 +2,8 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "@/navigation";
-import axios from "axios";
 import { toast } from "sonner";
+import { requestJson } from "@/lib/apiClient";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -16,7 +16,10 @@ export default function AdminLoginPage() {
     setIsSubmitting(true);
 
     try {
-      await axios.post("/api/admin/login", { username, password });
+      await requestJson("/api/admin/login", {
+        method: "POST",
+        json: { username, password },
+      });
       toast.success("Вход выполнен");
       router.push("/admin-panel");
     } catch (error) {

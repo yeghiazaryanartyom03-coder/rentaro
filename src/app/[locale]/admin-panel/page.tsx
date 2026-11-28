@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import axios from "axios";
 import { toast } from "sonner";
 import {
   type Booking,
@@ -24,6 +23,7 @@ import { AdminCarForm } from "@/components/admin/AdminCarForm";
 import { AdminCarsList } from "@/components/admin/AdminCarsList";
 import { AdminBookingsList } from "@/components/admin/AdminBookingsList";
 import { ConfirmDeleteDialog } from "@/components/admin/ConfirmDeleteDialog";
+import { requestJson } from "@/lib/apiClient";
 
 export default function AdminPanel() {
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -57,13 +57,13 @@ export default function AdminPanel() {
     const fetchData = async () => {
       try {
         const [bookingsResponse, carsResponse] = await Promise.all([
-          axios.get("/api/admin/bookings"),
-          axios.get("/api/car"),
+          requestJson<Booking[]>("/api/admin/bookings"),
+          requestJson<Car[]>("/api/car"),
         ]);
 
         if (isMounted) {
-          setBookings(bookingsResponse.data);
-          setCars(carsResponse.data);
+          setBookings(bookingsResponse);
+          setCars(carsResponse);
         }
       } catch (error) {
         if (isMounted) {
@@ -88,7 +88,7 @@ export default function AdminPanel() {
 
   const handleLogout = async () => {
     try {
-      await axios.post("/api/admin/logout");
+      await requestJson("/api/admin/logout", { method: "POST" });
       toast.success("Вы успешно вышли из системы");
 
       router.push("/admin/login");
@@ -101,7 +101,10 @@ export default function AdminPanel() {
 
   const handleStatusChange = async (id: string, newStatus: BookingStatus) => {
     try {
-      await axios.patch(`/api/admin/bookings/${id}`, { status: newStatus });
+      await requestJson(`/api/admin/bookings/${id}`, {
+        method: "PATCH",
+        json: { status: newStatus },
+      });
 
       setBookings((prev) =>
         prev.map((booking) =>
@@ -135,7 +138,9 @@ export default function AdminPanel() {
     setIsDeleting(true);
 
     try {
-      await axios.delete(`/api/admin/bookings/${deleteTarget.id}`);
+      await requestJson(`/api/admin/bookings/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
       setBookings((prev) =>
         prev.filter((booking) => booking.id !== deleteTarget.id),
       );
@@ -574,20 +579,20 @@ export default function AdminPanel() {
         });
       }
 
-      const response = editingCarId
-        ? await axios.patch(`/api/admin/cars/${editingCarId}`, formData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          })
-        : await axios.post("/api/admin/cars", formData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          });
+      const response = await requestJson<Car>(
+        editingCarId ? `/api/admin/cars/${editingCarId}` : "/api/admin/cars",
+        {
+          method: editingCarId ? "PATCH" : "POST",
+          body: formData,
+        },
+      );
 
       if (editingCarId) {
         setCars((prev) =>
-          prev.map((car) => (car.id === editingCarId ? response.data : car)),
+          prev.map((car) => (car.id === editingCarId ? response : car)),
         );
       } else {
-        setCars((prev) => [response.data, ...prev]);
+        setCars((prev) => [response, ...prev]);
       }
 
       setShowCarForm(false);
@@ -619,7 +624,9 @@ export default function AdminPanel() {
     setIsDeletingCar(true);
 
     try {
-      await axios.delete(`/api/admin/cars/${carDeleteTarget.id}`);
+      await requestJson(`/api/admin/cars/${carDeleteTarget.id}`, {
+        method: "DELETE",
+      });
       setCars((prev) => prev.filter((car) => car.id !== carDeleteTarget.id));
 
       if (editingCarId === carDeleteTarget.id) {
