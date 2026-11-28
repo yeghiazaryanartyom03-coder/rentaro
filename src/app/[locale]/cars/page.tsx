@@ -7,6 +7,8 @@ export default async function CarsPage() {
   const cars = await prisma.car.findMany({
     include: {
       images: true,
+      seasonalRates: true,
+      durationRates: true,
     },
     orderBy: {
       createdAt: "desc",

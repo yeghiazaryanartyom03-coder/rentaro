@@ -13,7 +13,15 @@ import {
   MAX_FILE_SIZE_BYTES,
 } from "@/lib/carImageUpload";
 import { parseCarAddons } from "@/lib/carAddons";
-import type { BodyType, FuelType, GearboxType, LocalizedField, SeasonalRate } from "@/lib/types";
+import {
+  hasInvalidDurationRate,
+  hasInvalidSeasonalRate,
+  normalizeDurationRates,
+  normalizeSeasonalRates,
+  parseDurationRates,
+  parseSeasonalRates,
+} from "@/lib/carRates";
+import type { BodyType, FuelType, GearboxType, LocalizedField } from "@/lib/types";
 
 function parseLocalizedField(value: FormDataEntryValue | null) {
   if (!value) {
@@ -43,38 +51,6 @@ function parseLocalizedField(value: FormDataEntryValue | null) {
   }
 }
 
-function parseSeasonalRates(value: FormDataEntryValue | null) {
-  if (!value) {
-    return [];
-  }
-
-  try {
-    const parsed = JSON.parse(value.toString()) as unknown;
-
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    return parsed.filter((item): item is SeasonalRate => {
-      if (!item || typeof item !== "object") {
-        return false;
-      }
-
-      const rate = item as Partial<SeasonalRate> & Record<string, unknown>;
-      return (
-        typeof rate.name === "string" &&
-        typeof rate.startDate === "string" &&
-        typeof rate.endDate === "string" &&
-        typeof rate.priceAMD === "number" &&
-        typeof rate.priceUSD === "number" &&
-        typeof rate.priceRUB === "number"
-      );
-    });
-  } catch {
-    return [];
-  }
-}
-
 export async function POST(request: Request) {
   try {
     if (!(await isAdminRequest())) {
@@ -99,6 +75,7 @@ export async function POST(request: Request) {
     const color = parseLocalizedField(formData.get("color"));
     const description = parseLocalizedField(formData.get("description"));
     const seasonalRates = parseSeasonalRates(formData.get("seasonalRates"));
+    const durationRates = parseDurationRates(formData.get("durationRates"));
     const addons = parseCarAddons(formData.get("addons"));
 
     if (
@@ -127,41 +104,19 @@ export async function POST(request: Request) {
     const gearbox: GearboxType = isGearboxType(gearboxValue) ? gearboxValue : "MANUAL";
     const body: BodyType = isBodyType(bodyValue) ? bodyValue : "SEDAN";
 
-    const normalizedSeasonalRates = seasonalRates.map((rate) => {
-      const parsedStartDate = new Date(rate.startDate);
-      const parsedEndDate = new Date(rate.endDate);
-      const priceAMD = Number(rate.priceAMD ?? 0);
-      const priceUSD = Number(rate.priceUSD ?? 0);
-      const priceRUB = Number(rate.priceRUB ?? 0);
-
-      return {
-        name: rate.name.trim(),
-        startDate: parsedStartDate,
-        endDate: parsedEndDate,
-        priceAMD,
-        priceUSD,
-        priceRUB,
-        priority: 1,
-      };
+    const normalizedSeasonalRates = normalizeSeasonalRates(seasonalRates);
+    const normalizedDurationRates = normalizeDurationRates(durationRates, {
+      priceAMD,
+      priceUSD,
+      priceRUB,
     });
 
-    const hasInvalidSeasonalRate = normalizedSeasonalRates.some((rate) => {
-      return (
-        !rate.name ||
-        !Number.isFinite(rate.priceAMD) ||
-        rate.priceAMD <= 0 ||
-        !Number.isFinite(rate.priceUSD) ||
-        rate.priceUSD <= 0 ||
-        !Number.isFinite(rate.priceRUB) ||
-        rate.priceRUB <= 0 ||
-        Number.isNaN(rate.startDate.getTime()) ||
-        Number.isNaN(rate.endDate.getTime()) ||
-        rate.startDate >= rate.endDate
-      );
-    });
-
-    if (hasInvalidSeasonalRate) {
+    if (hasInvalidSeasonalRate(normalizedSeasonalRates)) {
       return apiError("Проверьте сезонные тарифы", 400);
+    }
+
+    if (hasInvalidDurationRate(normalizedDurationRates)) {
+      return apiError("Проверьте тарифы по длительности аренды", 400);
     }
 
     await mkdir(CAR_UPLOAD_DIR, { recursive: true });
@@ -204,6 +159,7 @@ export async function POST(request: Request) {
       seats,
       images: uploadedImagePaths,
       seasonalRates: normalizedSeasonalRates,
+      durationRates: normalizedDurationRates,
       addons,
     });
 

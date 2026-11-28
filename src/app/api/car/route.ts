@@ -8,6 +8,7 @@ export async function GET(){
             include: {
                 images: true,
                 seasonalRates: true,
+                durationRates: true,
                 addons: {
                     orderBy: {
                         createdAt: "asc",

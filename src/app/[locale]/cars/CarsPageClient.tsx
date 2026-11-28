@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import { useMemo, useState, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { Link } from "@/navigation";
-import { type BodyType, type Car } from "@/lib/types";
+import { type BodyType, type Car, type Currency } from "@/lib/types";
 import { useLocale, useTranslations } from "next-intl";
 import { useCurrency } from "@/app/[locale]/context/CurrencyContext";
+import { getDailyPrice, getMinimumDailyPriceForPeriod } from "@/lib/pricing";
 import {
   BODY_FILTER_OPTIONS,
   BODY_OPTIONS,
@@ -18,23 +20,59 @@ import {
 export type SortOption = "DEFAULT" | "PRICE_ASC" | "PRICE_DESC" | "NEWEST";
 
 const PRICE_STEP = 10;
+const DATE_QUERY_KEYS = {
+  start: ["startDate", "pickupDate", "from"],
+  end: ["endDate", "returnDate", "to"],
+};
+
+function getFirstQueryValue(
+  searchParams: Pick<URLSearchParams, "get">,
+  keys: string[],
+) {
+  for (const key of keys) {
+    const value = searchParams.get(key);
+
+    if (value) {
+      return value;
+    }
+  }
+
+  return "";
+}
+
+function parseDateInputValue(value: string) {
+  if (!value) {
+    return null;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  if (!year || !month || !day) {
+    return null;
+  }
+
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
 
 export function CarsPageClient({ cars }: { cars: Car[] }) {
   const t = useTranslations("Catalog");
   const locale = useLocale() === "en" ? "en" : "ru";
   const { formatPrice } = useCurrency();
+  const searchParams = useSearchParams();
 
   // Состояние всплывающего окна фильтров
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-
-  // 1. Границы цен и варианты мест из списка авто
-  const { absoluteMinPrice, absoluteMaxPrice } = useMemo(() => {
-    if (cars.length === 0) return { absoluteMinPrice: 0, absoluteMaxPrice: 0 };
-    const prices = cars.map((car) => car.priceUSD ?? 0);
-    const min = Math.floor(Math.min(...prices) / PRICE_STEP) * PRICE_STEP;
-    const max = Math.ceil(Math.max(...prices) / PRICE_STEP) * PRICE_STEP;
-    return { absoluteMinPrice: min, absoluteMaxPrice: max };
-  }, [cars]);
 
   const seatOptions = useMemo<number[]>(() => {
     const seatsSet = new Set(cars.map((car) => car.seats).filter(Boolean));
@@ -48,6 +86,67 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
   const [activeFuel, setActiveFuel] = useState<string>("ALL");
   const [activeSeats, setActiveSeats] = useState<number | "ALL">("ALL");
   const [sortBy, setSortBy] = useState<SortOption>("DEFAULT");
+  const [startDateInput, setStartDateInput] = useState(() =>
+    getFirstQueryValue(searchParams, DATE_QUERY_KEYS.start).slice(0, 10),
+  );
+  const [endDateInput, setEndDateInput] = useState(() =>
+    getFirstQueryValue(searchParams, DATE_QUERY_KEYS.end).slice(0, 10),
+  );
+
+  const selectedPeriod = useMemo(() => {
+    const startDate = parseDateInputValue(startDateInput);
+    const endDate = parseDateInputValue(endDateInput);
+
+    if (!startDate || !endDate || endDate <= startDate) {
+      return null;
+    }
+
+    return { startDate, endDate };
+  }, [startDateInput, endDateInput]);
+
+  const today = useMemo(() => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    return date;
+  }, []);
+
+  const getCatalogPrice = useCallback(
+    (car: Car, targetCurrency: Currency) => {
+      if (selectedPeriod) {
+        return getMinimumDailyPriceForPeriod({
+          car,
+          startDate: selectedPeriod.startDate,
+          endDate: selectedPeriod.endDate,
+          currency: targetCurrency,
+        });
+      }
+
+      return getDailyPrice(today, car, targetCurrency).price;
+    },
+    [selectedPeriod, today],
+  );
+
+  const pricedCars = useMemo(
+    () =>
+      cars.map((car) => ({
+        car,
+        displayPrices: {
+          usd: getCatalogPrice(car, "USD"),
+          amd: getCatalogPrice(car, "AMD"),
+          rub: getCatalogPrice(car, "RUB"),
+        },
+      })),
+    [cars, getCatalogPrice],
+  );
+
+  // 1. Границы цен и варианты мест из списка авто
+  const { absoluteMinPrice, absoluteMaxPrice } = useMemo(() => {
+    if (pricedCars.length === 0) return { absoluteMinPrice: 0, absoluteMaxPrice: 0 };
+    const prices = pricedCars.map(({ displayPrices }) => displayPrices.usd);
+    const min = Math.floor(Math.min(...prices) / PRICE_STEP) * PRICE_STEP;
+    const max = Math.ceil(Math.max(...prices) / PRICE_STEP) * PRICE_STEP;
+    return { absoluteMinPrice: min, absoluteMaxPrice: max };
+  }, [pricedCars]);
 
   const [userPriceRange, setUserPriceRange] = useState<{
     min: number | null;
@@ -104,6 +203,7 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
     if (activeFuel !== "ALL") count++;
     if (activeSeats !== "ALL") count++;
     if (userPriceRange.min !== null || userPriceRange.max !== null) count++;
+    if (startDateInput || endDateInput) count++;
     return count;
   }, [
     query,
@@ -112,13 +212,15 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
     activeFuel,
     activeSeats,
     userPriceRange,
+    startDateInput,
+    endDateInput,
   ]);
 
   // 6. Фильтрация и Сортировка
   const filteredAndSortedCars = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
 
-    const filtered = cars.filter((car) => {
+    const filtered = pricedCars.filter(({ car, displayPrices }) => {
       const matchesBody = activeBody === "ALL" || car.body === activeBody;
       const matchesGearbox =
         activeGearbox === "ALL" || car.gearbox === activeGearbox;
@@ -126,7 +228,7 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
       const matchesSeats =
         activeSeats === "ALL" || car.seats === Number(activeSeats);
 
-      const carPrice = car.priceUSD ?? 0;
+      const carPrice = displayPrices.usd;
       const matchesPrice =
         carPrice >= priceRange.min && carPrice <= priceRange.max;
 
@@ -158,18 +260,18 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
 
     return filtered.sort((a, b) => {
       if (sortBy === "PRICE_ASC") {
-        return (a.priceUSD ?? 0) - (b.priceUSD ?? 0);
+        return a.displayPrices.usd - b.displayPrices.usd;
       }
       if (sortBy === "PRICE_DESC") {
-        return (b.priceUSD ?? 0) - (a.priceUSD ?? 0);
+        return b.displayPrices.usd - a.displayPrices.usd;
       }
       if (sortBy === "NEWEST") {
-        return b.year - a.year;
+        return b.car.year - a.car.year;
       }
       return 0;
     });
   }, [
-    cars,
+    pricedCars,
     query,
     activeBody,
     activeGearbox,
@@ -187,6 +289,8 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
     setActiveFuel("ALL");
     setActiveSeats("ALL");
     setUserPriceRange({ min: null, max: null });
+    setStartDateInput("");
+    setEndDateInput("");
     setSortBy("DEFAULT");
   };
 
@@ -273,7 +377,7 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
           {[
             { value: "24/7", label: t("support") },
             { value: cars.length, label: t("carsCount") },
-            { value: "2026", label: t("newModels") },
+            { value: "Premium", label: t("curatedFleet") },
           ].map((stat, i) => (
             <div
               key={i}
@@ -483,6 +587,37 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
                 </div>
               )}
 
+              <div>
+                <label className="mb-3 block text-sm font-semibold text-white">
+                  {locale === "en" ? "Rental period" : "Период аренды"}
+                </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <span className="mb-1 block text-xs font-medium text-[#A3A3A3]">
+                      {locale === "en" ? "From" : "С даты"}
+                    </span>
+                    <input
+                      type="date"
+                      value={startDateInput}
+                      onChange={(event) => setStartDateInput(event.target.value)}
+                      className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
+                    />
+                  </div>
+                  <div>
+                    <span className="mb-1 block text-xs font-medium text-[#A3A3A3]">
+                      {locale === "en" ? "To" : "До даты"}
+                    </span>
+                    <input
+                      type="date"
+                      value={endDateInput}
+                      min={startDateInput || undefined}
+                      onChange={(event) => setEndDateInput(event.target.value)}
+                      className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Коробка передач */}
               <div>
                 <label className="mb-3 block text-sm font-semibold text-white">
@@ -573,10 +708,8 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
       {/* КАТАЛОГ МАШИН */}
       {filteredAndSortedCars.length > 0 ? (
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filteredAndSortedCars.map((car) => {
+          {filteredAndSortedCars.map(({ car, displayPrices }) => {
             const imageUrl = car.images?.[0]?.url ?? "/placeholder-car.png";
-            const usdPrice = car.priceUSD ?? 0;
-            const rubPrice = car.priceRUB ?? 0;
 
             return (
               <article
@@ -609,14 +742,14 @@ export function CarsPageClient({ cars }: { cars: Car[] }) {
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-lg font-semibold text-[#FF7A00]">
-                        {formatPrice({
-                          usd: usdPrice,
-                          amd: car.priceAMD,
-                          rub: rubPrice,
-                        })}
+                        {formatPrice(displayPrices)}
                       </p>
                       <p className="mt-1 text-xs text-[#A3A3A3]">
-                        {t("perDay")}
+                        {selectedPeriod
+                          ? locale === "en"
+                            ? "min. per day"
+                            : "мин. за сутки"
+                          : t("perDay")}
                       </p>
                     </div>
                   </div>

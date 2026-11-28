@@ -47,6 +47,7 @@ model Car {
   images      Image[]
   bookings    Booking[]
   seasonalRates SeasonalRate[]  
+  durationRates DurationRate[]
   addons      Addon[]
 
   fuel        FuelType?    // Было String?, стало Enum
@@ -132,6 +133,10 @@ model SeasonalRate {
   name        String
   startDate   DateTime
   endDate     DateTime
+  startMonth  Int      @default(1)
+  startDay    Int      @default(1)
+  endMonth    Int      @default(12)
+  endDay      Int      @default(31)
   priceAMD    Int      @default(0)
   priceUSD    Int      @default(0)
   priceRUB    Int      @default(0)
@@ -141,4 +146,20 @@ model SeasonalRate {
   updatedAt   DateTime @updatedAt
 
   @@index([carId, startDate, endDate])
+  @@index([carId, startMonth, startDay, endMonth, endDay])
+}
+
+model DurationRate {
+  id        String   @id @default(cuid())
+  carId     String
+  car       Car      @relation(fields: [carId], references: [id], onDelete: Cascade)
+  minDays   Int
+  priceAMD  Int      @default(0)
+  priceUSD  Int      @default(0)
+  priceRUB  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([carId, minDays])
+  @@index([carId])
 }

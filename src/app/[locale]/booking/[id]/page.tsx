@@ -23,6 +23,7 @@ export default async function BookingPage({ params }: Props) {
         },
       },
       seasonalRates: true,
+      durationRates: true,
       addons: {
         where: {
           isAvailable: true,
@@ -38,6 +39,7 @@ export default async function BookingPage({ params }: Props) {
     ? {
         ...matchedCar,
         seasonalRates: matchedCar.seasonalRates ?? [],
+        durationRates: matchedCar.durationRates ?? [],
         addons: (matchedCar.addons ?? []).map((addon) => {
           const option = getCarAddonOption(addon.slug);
 

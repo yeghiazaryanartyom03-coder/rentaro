@@ -10,52 +10,28 @@ const easeOut = [0.22, 1, 0.36, 1] as const;
 // Оставляем только технические данные регионов, тексты переносим в JSON
 type RegionId = "yerevan" | "sevan" | "tatev" | "dilijan" | "gyumri";
 
-type Region = {
-  id: RegionId;
-  car: string;
+export type TravelPlannerCar = {
+  id: string;
+  name: string;
   image: string;
+};
+
+export type Region = {
+  id: RegionId;
+  car: TravelPlannerCar;
   position: {
     x: number;
     y: number;
   };
 };
 
-const regions: Region[] = [
-  {
-    id: "yerevan",
-    car: "BMW M5 Competition",
-    image: "/cars/bmw-m5.jpg.webp",
-    position: { x: 45, y: 63 },
-  },
-  {
-    id: "sevan",
-    car: "MAZDA mx-5 Miata",
-    image: "/cars/mazda-mx5.jpeg",
-    position: { x: 63, y: 38 },
-  },
-  {
-    id: "tatev",
-    car: "MERCEDES-AMG G63",
-    image: "/cars/g63-amg.jpeg",
-    position: { x: 55, y: 83 },
-  },
-  {
-    id: "dilijan",
-    car: "MUSTANG MACH-E",
-    image: "/cars/mustang.jpeg",
-    position: { x: 50, y: 28 },
-  },
-  {
-    id: "gyumri",
-    car: "RS6 AVANT",
-    image: "/cars/rs6-avant.jpg.avif",
-    position: { x: 35, y: 40 },
-  },
-];
-
-export function TravelPlanner() {
+export function TravelPlanner({ regions }: { regions: Region[] }) {
   const t = useTranslations("TravelPlanner");
   const [activeRegion, setActiveRegion] = useState<Region>(regions[0]);
+
+  if (regions.length === 0 || !activeRegion) {
+    return null;
+  }
 
   return (
     <section className="mx-auto w-full max-w-7xl overflow-x-hidden px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
@@ -189,13 +165,13 @@ export function TravelPlanner() {
           <div className="relative aspect-[16/10] overflow-hidden bg-[#101010]">
             <AnimatePresence mode="wait">
               <motion.div
-                key={activeRegion.image}
+                key={activeRegion.car.image}
                 initial={{ opacity: 0, scale: 1.04 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.98 }}
                 transition={{ duration: 0.45, ease: easeOut }}
                 className="absolute inset-0 bg-cover bg-center"
-                style={{ backgroundImage: `url(${activeRegion.image})` }}
+                style={{ backgroundImage: `url(${activeRegion.car.image})` }}
               />
             </AnimatePresence>
             <div className="absolute inset-0 bg-gradient-to-t from-black/72 via-black/10 to-transparent" />
@@ -217,13 +193,15 @@ export function TravelPlanner() {
                   {t(`regions.${activeRegion.id}.name`)}
                 </h3>
                 <p className="mt-4 text-base leading-7 text-[#C7C7C7]">
-                  {t(`regions.${activeRegion.id}.recommendation`)}
+                  {t(`regions.${activeRegion.id}.recommendation`, {
+                    car: activeRegion.car.name,
+                  })}
                 </p>
                 <Link
-                  href="/cars"
+                  href={`/booking/${activeRegion.car.id}`}
                   className="mt-6 inline-flex rounded-lg bg-[#FF7A00] px-4 py-3 text-sm font-semibold text-black cursor-pointer transition hover:bg-[#e67300] focus:outline-none focus:ring-2 focus:ring-[#FF7A00] focus:ring-offset-2"
                 >
-                  {activeRegion.car}
+                  {activeRegion.car.name}
                 </Link>
               </motion.div>
             </AnimatePresence>

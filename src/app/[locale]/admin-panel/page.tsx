@@ -38,11 +38,19 @@ const addonLabels: Record<string, string> = CAR_ADDON_LABELS;
 type SeasonalRateFormItem = {
   id: string;
   name: string;
-  startDate: string;
-  endDate: string;
+  startMonth: string;
+  startDay: string;
+  endMonth: string;
+  endDay: string;
   priceAMD: string;
   priceUSD: string;
   priceRUB: string;
+};
+
+type DurationRateFormItem = {
+  id: string;
+  minDays: string;
+  discountPercent: string;
 };
 
 type AddonFormItem = {
@@ -74,6 +82,7 @@ type CarFormState = {
   description: { ru: string; en: string };
   seats: string;
   seasonalRates: SeasonalRateFormItem[];
+  durationRates: DurationRateFormItem[];
   addons: AddonFormItem[];
 };
 
@@ -95,6 +104,7 @@ const emptyCarForm: CarFormState = {
   description: { ru: "", en: "" },
   seats: "",
   seasonalRates: [],
+  durationRates: [],
   addons: createDefaultAddonItems(),
 };
 
@@ -117,6 +127,33 @@ function createDefaultAddonItems(savedAddons: Addon[] = []): AddonFormItem[] {
       isAvailable: savedAddon?.isAvailable ?? true,
     };
   });
+}
+
+function calculateDiscountPercent(
+  basePrice: number | null | undefined,
+  durationPrice: number | null | undefined,
+) {
+  if (!basePrice || basePrice <= 0 || durationPrice == null) {
+    return "";
+  }
+
+  const discount = Math.round((1 - durationPrice / basePrice) * 100);
+  return String(Math.min(99, Math.max(0, discount)));
+}
+
+function getDurationRateDiscount(
+  car: Car,
+  rate: NonNullable<Car["durationRates"]>[number],
+) {
+  if (car.priceUSD > 0) {
+    return calculateDiscountPercent(car.priceUSD, rate.priceUSD);
+  }
+
+  if (car.priceAMD > 0) {
+    return calculateDiscountPercent(car.priceAMD, rate.priceAMD);
+  }
+
+  return calculateDiscountPercent(car.priceRUB, rate.priceRUB);
 }
 
 export default function AdminPanel() {
@@ -246,11 +283,19 @@ export default function AdminPanel() {
   const createSeasonalRateItem = (): SeasonalRateFormItem => ({
     id: `season-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     name: "",
-    startDate: "",
-    endDate: "",
+    startMonth: "",
+    startDay: "",
+    endMonth: "",
+    endDay: "",
     priceAMD: "",
     priceUSD: "",
     priceRUB: "",
+  });
+
+  const createDurationRateItem = (): DurationRateFormItem => ({
+    id: `duration-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    minDays: "",
+    discountPercent: "",
   });
 
   const resetCarForm = () => {
@@ -288,6 +333,33 @@ export default function AdminPanel() {
     }));
   };
 
+  const handleAddDurationRate = () => {
+    setCarForm((prev) => ({
+      ...prev,
+      durationRates: [...prev.durationRates, createDurationRateItem()],
+    }));
+  };
+
+  const handleDurationRateChange = (
+    id: string,
+    field: keyof DurationRateFormItem,
+    value: string,
+  ) => {
+    setCarForm((prev) => ({
+      ...prev,
+      durationRates: prev.durationRates.map((rate) =>
+        rate.id === id ? { ...rate, [field]: value } : rate,
+      ),
+    }));
+  };
+
+  const handleRemoveDurationRate = (id: string) => {
+    setCarForm((prev) => ({
+      ...prev,
+      durationRates: prev.durationRates.filter((rate) => rate.id !== id),
+    }));
+  };
+
   const handleAddonChange = (
     id: string,
     field: "priceAMD" | "priceUSD" | "priceRUB" | "isAvailable",
@@ -313,7 +385,7 @@ export default function AdminPanel() {
   };
 
   const handleEditCar = (car: Car) => {
-    const formatDateInputValue = (value?: Date | string | null) => {
+    const getMonthFromDate = (value?: Date | string | null) => {
       if (!value) {
         return "";
       }
@@ -323,7 +395,20 @@ export default function AdminPanel() {
         return "";
       }
 
-      return date.toISOString().slice(0, 10);
+      return String(date.getUTCMonth() + 1);
+    };
+
+    const getDayFromDate = (value?: Date | string | null) => {
+      if (!value) {
+        return "";
+      }
+
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) {
+        return "";
+      }
+
+      return String(date.getUTCDate());
     };
 
     setCarForm({
@@ -352,11 +437,18 @@ export default function AdminPanel() {
       seasonalRates: (car.seasonalRates ?? []).map((rate, index) => ({
         id: rate.id || `season-${index}`,
         name: rate.name ?? "",
-        startDate: formatDateInputValue(rate.startDate),
-        endDate: formatDateInputValue(rate.endDate),
+        startMonth: String(rate.startMonth ?? getMonthFromDate(rate.startDate)),
+        startDay: String(rate.startDay ?? getDayFromDate(rate.startDate)),
+        endMonth: String(rate.endMonth ?? getMonthFromDate(rate.endDate)),
+        endDay: String(rate.endDay ?? getDayFromDate(rate.endDate)),
         priceAMD: String(rate.priceAMD ?? 0),
         priceUSD: String(rate.priceUSD ?? 0),
         priceRUB: String(rate.priceRUB ?? 0),
+      })),
+      durationRates: (car.durationRates ?? []).map((rate, index) => ({
+        id: rate.id || `duration-${index}`,
+        minDays: String(rate.minDays ?? ""),
+        discountPercent: getDurationRateDiscount(car, rate),
       })),
       addons: createDefaultAddonItems(car.addons ?? []),
     });
@@ -420,26 +512,39 @@ export default function AdminPanel() {
     event.preventDefault();
     setIsSubmittingCar(true);
 
+    const isValidMonthDay = (month: number, day: number) => {
+      if (
+        !Number.isInteger(month) ||
+        !Number.isInteger(day) ||
+        month < 1 ||
+        month > 12 ||
+        day < 1
+      ) {
+        return false;
+      }
+
+      return day <= new Date(2000, month, 0).getDate();
+    };
+
     const invalidSeasonalRate = carForm.seasonalRates.some((rate) => {
       const priceAMD = Number(rate.priceAMD ?? 0);
       const priceUSD = Number(rate.priceUSD ?? 0);
       const priceRUB = Number(rate.priceRUB ?? 0);
-      const startDate = rate.startDate ? new Date(rate.startDate) : null;
-      const endDate = rate.endDate ? new Date(rate.endDate) : null;
+      const startMonth = Number(rate.startMonth);
+      const startDay = Number(rate.startDay);
+      const endMonth = Number(rate.endMonth);
+      const endDay = Number(rate.endDay);
 
       return (
         !rate.name.trim() ||
-        !rate.startDate ||
-        !rate.endDate ||
+        !isValidMonthDay(startMonth, startDay) ||
+        !isValidMonthDay(endMonth, endDay) ||
         !Number.isFinite(priceAMD) ||
         priceAMD <= 0 ||
         !Number.isFinite(priceUSD) ||
         priceUSD <= 0 ||
         !Number.isFinite(priceRUB) ||
-        priceRUB <= 0 ||
-        !startDate ||
-        !endDate ||
-        startDate >= endDate
+        priceRUB <= 0
       );
     });
 
@@ -447,6 +552,31 @@ export default function AdminPanel() {
       toast.error(
         "Проверьте сезонные тарифы: названия, даты и цены должны быть валидны",
       );
+      setIsSubmittingCar(false);
+      return;
+    }
+
+    const durationRateMinDays = carForm.durationRates.map((rate) =>
+      Number(rate.minDays),
+    );
+    const hasDuplicateDurationRate =
+      new Set(durationRateMinDays).size !== durationRateMinDays.length;
+    const invalidDurationRate = carForm.durationRates.some((rate) => {
+      const minDays = Number(rate.minDays);
+      const discountPercent = Number(rate.discountPercent ?? 0);
+
+      return (
+        !Number.isInteger(minDays) ||
+        minDays < 1 ||
+        minDays > 31 ||
+        !Number.isFinite(discountPercent) ||
+        discountPercent < 0 ||
+        discountPercent >= 100
+      );
+    });
+
+    if (hasDuplicateDurationRate || invalidDurationRate) {
+      toast.error("Проверьте тарифы по длительности аренды");
       setIsSubmittingCar(false);
       return;
     }
@@ -507,11 +637,23 @@ export default function AdminPanel() {
           carForm.seasonalRates.map((rate) => ({
             id: rate.id,
             name: rate.name.trim(),
-            startDate: rate.startDate,
-            endDate: rate.endDate,
+            startMonth: Number(rate.startMonth),
+            startDay: Number(rate.startDay),
+            endMonth: Number(rate.endMonth),
+            endDay: Number(rate.endDay),
             priceAMD: Number(rate.priceAMD),
             priceUSD: Number(rate.priceUSD),
             priceRUB: Number(rate.priceRUB),
+          })),
+        ),
+      );
+      formData.append(
+        "durationRates",
+        JSON.stringify(
+          carForm.durationRates.map((rate) => ({
+            id: rate.id,
+            minDays: Number(rate.minDays),
+            discountPercent: Number(rate.discountPercent || 0),
           })),
         ),
       );
@@ -988,8 +1130,7 @@ export default function AdminPanel() {
                     Сезонные тарифы
                   </p>
                   <p className="mt-1 text-sm text-[#A3A3A3]">
-                    Добавляйте периоды с повышенной или специальной дневной
-                    ценой.
+                    Добавляйте повторяемые периоды без привязки к году.
                   </p>
                 </div>
                 <button
@@ -1007,7 +1148,7 @@ export default function AdminPanel() {
                     key={rate.id}
                     className="rounded-lg border border-[#2A2A2A] bg-[#171717] p-3"
                   >
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,7rem))_repeat(3,minmax(0,6rem))_auto] xl:items-end">
                       <div className="flex-1">
                         <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
                           Название сезона
@@ -1025,41 +1166,87 @@ export default function AdminPanel() {
                           placeholder="Например: Летний пик"
                         />
                       </div>
-                      <div className="flex-1">
+                      <div>
                         <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
-                          Начало
+                          Месяц начала
                         </label>
                         <input
-                          type="date"
+                          type="number"
+                          min="1"
+                          max="12"
                           className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
-                          value={rate.startDate}
+                          value={rate.startMonth}
                           onChange={(event) =>
                             handleSeasonalRateChange(
                               rate.id,
-                              "startDate",
+                              "startMonth",
                               event.target.value,
                             )
                           }
+                          placeholder="5"
                         />
                       </div>
-                      <div className="flex-1">
+                      <div>
                         <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
-                          Окончание
+                          День начала
                         </label>
                         <input
-                          type="date"
+                          type="number"
+                          min="1"
+                          max="31"
                           className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
-                          value={rate.endDate}
+                          value={rate.startDay}
                           onChange={(event) =>
                             handleSeasonalRateChange(
                               rate.id,
-                              "endDate",
+                              "startDay",
                               event.target.value,
                             )
                           }
+                          placeholder="15"
                         />
                       </div>
-                      <div className="w-full lg:max-w-24">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          Месяц окончания
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="12"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
+                          value={rate.endMonth}
+                          onChange={(event) =>
+                            handleSeasonalRateChange(
+                              rate.id,
+                              "endMonth",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="9"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          День окончания
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="31"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none focus:border-[#FF7A00]"
+                          value={rate.endDay}
+                          onChange={(event) =>
+                            handleSeasonalRateChange(
+                              rate.id,
+                              "endDay",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="30"
+                        />
+                      </div>
+                      <div>
                         <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
                           AMD
                         </label>
@@ -1119,6 +1306,85 @@ export default function AdminPanel() {
                       <button
                         type="button"
                         onClick={() => handleRemoveSeasonalRate(rate.id)}
+                        className="flex h-11 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
+                      >
+                        Удалить
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="md:col-span-2 rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Тарифы по длительности
+                  </p>
+                  <p className="mt-1 text-sm text-[#A3A3A3]">
+                    Скидка от дневной цены для аренды от указанного количества дней.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddDurationRate}
+                  className="flex h-10 items-center justify-center rounded-lg border border-[#FF7A00]/40 bg-[#FF7A00]/10 px-3 text-sm font-semibold text-[#FFB36B] transition hover:border-[#FF7A00] hover:bg-[#FF7A00]/20"
+                >
+                  + Добавить тариф
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                {carForm.durationRates.map((rate) => (
+                  <div
+                    key={rate.id}
+                    className="rounded-lg border border-[#2A2A2A] bg-[#171717] p-3"
+                  >
+                    <div className="grid gap-3 lg:grid-cols-[minmax(0,8rem)_minmax(0,10rem)_auto] lg:items-end">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          От дней
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="31"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={rate.minDays}
+                          onChange={(event) =>
+                            handleDurationRateChange(
+                              rate.id,
+                              "minDays",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="3"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium uppercase tracking-[0.2em] text-[#A3A3A3]">
+                          Скидка, %
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="99"
+                          className="h-11 w-full rounded-lg border border-[#2A2A2A] bg-[#0B0B0B] px-3 text-sm text-white outline-none placeholder:text-[#A3A3A3] focus:border-[#FF7A00]"
+                          value={rate.discountPercent}
+                          onChange={(event) =>
+                            handleDurationRateChange(
+                              rate.id,
+                              "discountPercent",
+                              event.target.value,
+                            )
+                          }
+                          placeholder="15"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDurationRate(rate.id)}
                         className="flex h-11 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-sm font-semibold text-rose-400 transition hover:border-rose-400 hover:bg-rose-500/20"
                       >
                         Удалить
@@ -1460,6 +1726,12 @@ export default function AdminPanel() {
                 <p className="text-sm font-semibold text-[#D4D4D4]">
                   {season.name}
                 </p>
+                <p className="mt-1 text-xs text-[#A3A3A3]">
+                  {String(season.startDay ?? "").padStart(2, "0")}.
+                  {String(season.startMonth ?? "").padStart(2, "0")} -{" "}
+                  {String(season.endDay ?? "").padStart(2, "0")}.
+                  {String(season.endMonth ?? "").padStart(2, "0")}
+                </p>
 
                 <div className="mt-2 grid grid-cols-3 gap-2">
                   <div>
@@ -1489,6 +1761,37 @@ export default function AdminPanel() {
         ) : (
           <p className="mt-2 text-sm text-[#737373]">
             Сезонные цены не указаны
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4">
+        <p className="text-sm font-semibold text-white">
+          Тарифы по длительности
+        </p>
+
+        {car.durationRates?.length ? (
+          <div className="mt-2 space-y-2">
+            {car.durationRates
+              .slice()
+              .sort((a, b) => a.minDays - b.minDays)
+              .map((rate) => (
+                <div
+                  key={rate.id}
+                  className="rounded-md border border-[#222222] bg-[#111111] p-3"
+                >
+                  <p className="text-sm font-semibold text-[#D4D4D4]">
+                    От {rate.minDays} дн.
+                  </p>
+                  <p className="mt-1 text-sm text-[#A3A3A3]">
+                    Скидка {getDurationRateDiscount(car, rate) || 0}%
+                  </p>
+                </div>
+              ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-[#737373]">
+            Тарифы по длительности не указаны
           </p>
         )}
       </div>

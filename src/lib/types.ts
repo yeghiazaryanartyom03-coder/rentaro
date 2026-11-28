@@ -13,6 +13,10 @@ export interface SeasonalRate {
   name: string;
   startDate: Date | string;
   endDate: Date | string;
+  startMonth?: number;
+  startDay?: number;
+  endMonth?: number;
+  endDay?: number;
   pricePerDay?: number;
   priceAMD?: number;
   priceUSD?: number;
@@ -21,6 +25,22 @@ export interface SeasonalRate {
 }
 
 export type SeasonalRateInput = Omit<SeasonalRate, "id" | "carId"> & {
+  id?: string;
+  carId?: string;
+};
+
+export interface DurationRate {
+  id: string;
+  carId: string;
+  minDays: number;
+  priceAMD: number;
+  priceUSD: number;
+  priceRUB: number;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
+}
+
+export type DurationRateInput = Omit<DurationRate, "id" | "carId"> & {
   id?: string;
   carId?: string;
 };
@@ -56,6 +76,7 @@ export interface Car {
 
   // Связи
   seasonalRates?: SeasonalRate[];
+  durationRates?: DurationRate[];
   bookings?: Array<{ startDate: string | Date; endDate: string | Date }>;
   images?: Image[];
   addons?: Addon[];
@@ -154,6 +175,7 @@ export interface BookingPriceResult {
   totalDays: number;
   breakdown: PriceBreakdownItem[];
   hasSeasonalRateApplied: boolean;
+  durationRateApplied?: DurationRate;
 }
 
 export interface CalculateBookingPriceParams {
@@ -161,6 +183,8 @@ export interface CalculateBookingPriceParams {
   startDate: Date;
   endDate: Date;
   seasonalRates: SeasonalRate[];
+  durationRates?: DurationRate[];
+  currency?: Currency;
 }
 
 export interface PriceBreakdownProps {

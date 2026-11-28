@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useCallback, useState, useMemo } from "react";
 import { type Car, type Addon } from "@/lib/types";
 import { calculateBookingPrice } from "@/lib/pricing";
 import axios from "axios";
@@ -8,6 +8,12 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useCurrency } from "@/app/[locale]/context/CurrencyContext";
 import { isTranslationAddonLabel } from "@/lib/carAddons";
+import {
+  getAddonBillableDays,
+  isOneTimeAddon,
+  isRequiredAddon,
+  MAX_ADDON_BILLABLE_DAYS,
+} from "@/lib/addonPricing";
 import { DateTimePickerWithPrices } from "./date-time-picker";
 
 interface BookingFormProps {
@@ -31,22 +37,34 @@ export default function BookingForm({
   // Берем валюту и форматирование прямо из контекста навигации
   const { currency, formatPrice } = useCurrency();
 
-  // Рассчитываем коэффициенты конвертации для текущей машины
-  const rates = useMemo(() => {
-    const baseAMD = car.priceAMD || 1;
-    return {
-      usd: (car.priceUSD || 0) / baseAMD,
-      rub: (car.priceRUB || 0) / baseAMD,
-    };
-  }, [car.priceAMD, car.priceUSD, car.priceRUB]);
+  const getCarPriceForCurrency = useCallback(() => {
+    if (currency === "USD") {
+      return car.priceUSD || 0;
+    }
 
-  // Функция перевода сумм в AMD в формат { usd, amd, rub } для контекста
-  const formatAMD = (amountAMD: number) => {
-    const amd = Math.round(amountAMD);
-    const usd = Math.round(amountAMD * rates.usd);
-    const rub = Math.round(amountAMD * rates.rub);
-    return formatPrice({ usd, amd, rub });
-  };
+    if (currency === "RUB") {
+      return car.priceRUB || 0;
+    }
+
+    return car.priceAMD || 0;
+  }, [car.priceAMD, car.priceRUB, car.priceUSD, currency]);
+
+  const getAddonPriceForCurrency = useCallback((addon: Addon) => {
+    if (currency === "USD") {
+      return addon.priceUSD ?? addon.pricePerDay ?? 0;
+    }
+
+    if (currency === "RUB") {
+      return addon.priceRUB ?? addon.pricePerDay ?? 0;
+    }
+
+    return addon.priceAMD ?? addon.pricePerDay ?? 0;
+  }, [currency]);
+
+  const formatCurrentPrice = useCallback((amount: number) => {
+    const rounded = Math.round(amount);
+    return formatPrice({ usd: rounded, amd: rounded, rub: rounded });
+  }, [formatPrice]);
 
   const minPickupDateTime = useMemo(() => {
     const now = new Date();
@@ -70,13 +88,25 @@ export default function BookingForm({
 
   const [selectedAddonDays, setSelectedAddonDays] = useState<
     Record<string, number>
-  >({});
+  >(() =>
+    Object.fromEntries(
+      addons
+        .filter((addon) => isRequiredAddon(addon.slug))
+        .map((addon) => [addon.id, 1]),
+    ),
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
 
   const isBaseAvailable = car.quantity > 0;
 
   const toggleAddon = (addonId: string) => {
+    const addon = addons.find((item) => item.id === addonId);
+
+    if (addon && isRequiredAddon(addon.slug)) {
+      return;
+    }
+
     setSelectedAddonDays((prev) => {
       if (prev[addonId]) {
         const rest = { ...prev };
@@ -92,10 +122,13 @@ export default function BookingForm({
   };
 
   const updateAddonDays = (addonId: string, value: string) => {
+    const addon = addons.find((item) => item.id === addonId);
     const nextValue = Number(value);
-    const days = Number.isFinite(nextValue)
-      ? Math.min(Math.max(1, Math.floor(nextValue)), maxAddonDays)
-      : 1;
+    const days = getAddonBillableDays({
+      slug: addon?.slug ?? "",
+      requestedDays: nextValue,
+      rentalDays,
+    });
 
     setSelectedAddonDays((prev) => ({
       ...prev,
@@ -155,57 +188,65 @@ export default function BookingForm({
     }
 
     return calculateBookingPrice({
-      basePricePerDay: car.priceAMD || 0,
+      basePricePerDay: getCarPriceForCurrency(),
       startDate: new Date(formData.pickupDate),
       endDate: new Date(formData.returnDate),
       seasonalRates: car.seasonalRates || [],
+      durationRates: car.durationRates || [],
+      currency,
     });
   }, [
     formData.pickupDate,
     formData.returnDate,
     fallbackRentalDays,
     dateError,
-    car.priceAMD,
     car.seasonalRates,
+    car.durationRates,
+    currency,
+    getCarPriceForCurrency,
   ]);
 
   const rentalDays = carPriceCalculation?.totalDays ?? fallbackRentalDays;
-  const maxAddonDays = Math.max(1, rentalDays || 1);
-
-  const selectedAddons = useMemo(
-    () =>
-      Object.entries(selectedAddonDays).map(([id, days]) => ({
-        id,
-        days: Math.min(Math.max(1, days), maxAddonDays),
-      })),
-    [selectedAddonDays, maxAddonDays],
+  const maxAddonDays = Math.max(
+    1,
+    Math.min(rentalDays || 1, MAX_ADDON_BILLABLE_DAYS),
   );
 
-  const addonDayOptions = useMemo(
-    () =>
-      Array.from(
-        { length: maxAddonDays },
-        (_, index) => index + 1,
-      ),
-    [maxAddonDays],
+  const selectedAddons = addons
+    .filter((addon) => selectedAddonDays[addon.id] || isRequiredAddon(addon.slug))
+    .map((addon) => ({
+      id: addon.id,
+      days: getAddonBillableDays({
+        slug: addon.slug,
+        requestedDays: selectedAddonDays[addon.id] ?? 1,
+        rentalDays,
+      }),
+    }));
+
+  const addonDayOptions = Array.from(
+    { length: maxAddonDays },
+    (_, index) => index + 1,
   );
 
   // Итоговая сумма в AMD
-  const calculatedTotalAMD = useMemo(() => {
-    if (!carPriceCalculation) return 0;
+  const calculatedTotalAMD = (() => {
+    if (!carPriceCalculation) {
+      return 0;
+    }
 
     const addonsTotalPrice = addons
-      .filter((addon) => selectedAddonDays[addon.id])
+      .filter((addon) => selectedAddonDays[addon.id] || isRequiredAddon(addon.slug))
       .reduce((sum, addon) => {
-        const days = Math.min(
-          Math.max(1, selectedAddonDays[addon.id]),
-          maxAddonDays,
-        );
-        return sum + (addon.priceAMD ?? addon.pricePerDay ?? 0) * days;
+        const days = getAddonBillableDays({
+          slug: addon.slug,
+          requestedDays: selectedAddonDays[addon.id] ?? 1,
+          rentalDays,
+        });
+        return sum + getAddonPriceForCurrency(addon) * days;
       }, 0);
 
     return carPriceCalculation.totalPrice + addonsTotalPrice;
-  }, [carPriceCalculation, addons, selectedAddonDays, maxAddonDays]);
+  })();
 
   const isFormValid = useMemo(() => {
     return (
@@ -441,23 +482,27 @@ export default function BookingForm({
             <div className="space-y-2">
               {addons.map((addon) => {
                 const selectedDays = selectedAddonDays[addon.id];
-                const isSelected = Boolean(selectedDays);
+                const isRequired = isRequiredAddon(addon.slug);
+                const isOneTime = isOneTimeAddon(addon.slug);
+                const isSelected = Boolean(selectedDays) || isRequired;
+                const addonPrice = getAddonPriceForCurrency(addon);
                 return (
                   <div
                     key={addon.id}
                     onClick={() => toggleAddon(addon.id)}
-                    className={`flex items-center justify-between p-3.5 rounded-xl border transition cursor-pointer select-none ${
+                    className={`flex items-center justify-between p-3.5 rounded-xl border transition select-none ${
                       isSelected
                         ? "bg-[#FF7A00]/10 border-[#FF7A00] text-white"
                         : "bg-gray-900 border-gray-700 text-gray-400 hover:border-gray-600"
-                    }`}
+                    } ${isRequired ? "cursor-default" : "cursor-pointer"}`}
                   >
                     <div className="flex items-center gap-3">
                       <input
                         type="checkbox"
                         checked={isSelected}
+                        disabled={isRequired}
                         onChange={() => {}}
-                        className="w-4 h-4 accent-[#FF7A00] rounded cursor-pointer"
+                        className="w-4 h-4 accent-[#FF7A00] rounded cursor-pointer disabled:cursor-default"
                       />
                       <div>
                         <p
@@ -476,12 +521,18 @@ export default function BookingForm({
                     </div>
                     <div className="text-right">
                       <span className="text-sm font-semibold text-[#FF7A00]">
-                        +{formatAMD(addon.priceAMD ?? addon.pricePerDay ?? 0)}
+                        {addonPrice > 0
+                          ? `+${formatCurrentPrice(addonPrice)}`
+                          : t("labels.included")}
                       </span>
                       <span className="text-xs text-gray-500 block">
-                        {t("labels.perDay")}
+                        {isOneTime
+                          ? t("labels.oneTime")
+                          : addonPrice > 0
+                            ? t("labels.perDay")
+                            : t("labels.required")}
                       </span>
-                      {isSelected && (
+                      {isSelected && !isOneTime && !isRequired && (
                         <div
                           className="mt-2 flex items-center justify-end gap-2"
                           onClick={(event) => event.stopPropagation()}
@@ -494,10 +545,11 @@ export default function BookingForm({
                           </label>
                           <select
                             id={`addon-days-${addon.id}`}
-                            value={Math.min(
-                              selectedDays,
-                              maxAddonDays,
-                            )}
+                            value={getAddonBillableDays({
+                              slug: addon.slug,
+                              requestedDays: selectedDays ?? 1,
+                              rentalDays,
+                            })}
                             onChange={(event) =>
                               updateAddonDays(addon.id, event.target.value)
                             }
@@ -542,33 +594,38 @@ export default function BookingForm({
                 <div key={idx} className="flex justify-between items-center">
                   <span className="text-gray-400">
                     • {item.name} ({item.daysCount} {t("labels.dayUnit")} ×{" "}
-                    {formatAMD(item.pricePerDay)})
+                    {formatCurrentPrice(item.pricePerDay)})
                   </span>
                   <span className="font-medium text-white">
-                    {formatAMD(item.subtotal)}
+                    {formatCurrentPrice(item.subtotal)}
                   </span>
                 </div>
               ))}
 
               {addons
-                .filter((addon) => selectedAddonDays[addon.id])
+                .filter((addon) => selectedAddonDays[addon.id] || isRequiredAddon(addon.slug))
                 .map((addon) => {
-                  const days = Math.min(
-                    Math.max(1, selectedAddonDays[addon.id]),
-                    maxAddonDays,
-                  );
-                  const subtotal = (addon.priceAMD ?? addon.pricePerDay ?? 0) * days;
+                  const days = getAddonBillableDays({
+                    slug: addon.slug,
+                    requestedDays: selectedAddonDays[addon.id] ?? 1,
+                    rentalDays,
+                  });
+                  const isOneTime = isOneTimeAddon(addon.slug);
+                  const addonPrice = getAddonPriceForCurrency(addon);
+                  const subtotal = addonPrice * days;
                   return (
                     <div
                       key={addon.id}
                       className="flex justify-between items-center text-[#FF7A00]/90"
                     >
                       <span>
-                        • {getAddonText(addon.labelKey)} ({days} {t("labels.dayUnit")} ×{" "}
-                        {formatAMD(addon.priceAMD ?? addon.pricePerDay ?? 0)})
+                        • {getAddonText(addon.labelKey)}{" "}
+                        {isOneTime
+                          ? `(${t("labels.oneTime")})`
+                          : `(${days} ${t("labels.dayUnit")} × ${formatCurrentPrice(addonPrice)})`}
                       </span>
                       <span className="font-medium">
-                        +{formatAMD(subtotal)}
+                        +{formatCurrentPrice(subtotal)}
                       </span>
                     </div>
                   );
@@ -587,7 +644,7 @@ export default function BookingForm({
                 </span>
               </div>
               <div className="text-2xl font-bold text-[#FF7A00]">
-                {formatAMD(calculatedTotalAMD)}
+                {formatCurrentPrice(calculatedTotalAMD)}
               </div>
             </div>
           </div>

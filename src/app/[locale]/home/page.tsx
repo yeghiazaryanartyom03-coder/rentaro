@@ -3,45 +3,109 @@ import { FooterHome } from "./components/FooterHome";
 import { Hero } from "./components/Hero";
 import { Philosophy } from "./components/Philosophy";
 import { CarCard, type FeaturedCar } from "./components/CarCard";
-import { TravelPlanner } from "./components/TravelPlanner";
+import { TravelPlanner, type Region } from "./components/TravelPlanner";
 import { HowItWorks } from "./components/HowItWorks";
-import { useTranslations } from "next-intl";
+import { prisma } from "@/lib/prisma";
+import { getLocalizedFieldValue } from "@/lib/carFields";
+import { getLocale, getTranslations } from "next-intl/server";
+import type { Car } from "@/lib/types";
 
-type FeaturedCarConfig = {
-  key: "m5" | "g63" | "rs6";
-  name: string;
-  image: string;
+const routePositions: Record<Region["id"], Region["position"]> = {
+  yerevan: { x: 45, y: 63 },
+  sevan: { x: 63, y: 38 },
+  tatev: { x: 55, y: 83 },
+  dilijan: { x: 50, y: 28 },
+  gyumri: { x: 35, y: 40 },
 };
 
-const featuredCars: FeaturedCarConfig[] = [
-  {
-    key: "m5",
-    name: "BMW M5 Competition",
-    image:
-      "/cars/bmw-m5.jpg.webp",
-  },
-  {
-    key: "g63",
-    name: "Mercedes-AMG G63",
-    image:
-      "/cars/g63-amg.jpeg",
-  },
-  {
-    key: "rs6",
-    name: "Audi RS6 Avant",
-    image:
-      "/cars/rs6-avant.jpg.avif",
-  },
-];
+const routeCarModels: Record<Region["id"], string> = {
+  yerevan: "Camry",
+  sevan: "Rio X-line",
+  tatev: "Forte",
+  dilijan: "Optima",
+  gyumri: "Versa",
+};
 
-export default function HomePage() {
-  const t = useTranslations("CarGallery");
+type HomeCar = Car & {
+  images: NonNullable<Car["images"]>;
+};
+
+function getCarName(car: Pick<Car, "brand" | "model" | "year">) {
+  return `${car.brand} ${car.model} ${car.year}`;
+}
+
+function getCarImage(car: HomeCar) {
+  return car.images[0]?.url ?? "/placeholder-car.png";
+}
+
+function getRouteCar(
+  cars: HomeCar[],
+  routeId: Region["id"],
+  usedCarIds: Set<string>,
+) {
+  const preferredCar = cars.find(
+    (car) =>
+      car.model.toLowerCase() === routeCarModels[routeId].toLowerCase() &&
+      !usedCarIds.has(car.id),
+  );
+  const fallbackCar = cars.find((car) => !usedCarIds.has(car.id)) ?? cars[0];
+
+  if (preferredCar) {
+    usedCarIds.add(preferredCar.id);
+    return preferredCar;
+  }
+
+  if (fallbackCar) {
+    usedCarIds.add(fallbackCar.id);
+  }
+
+  return fallbackCar;
+}
+
+function buildRouteRegions(cars: HomeCar[]) {
+  const usedCarIds = new Set<string>();
+  const routeIds: Region["id"][] = ["yerevan", "sevan", "tatev", "dilijan", "gyumri"];
+
+  return routeIds
+    .map((routeId) => {
+      const car = getRouteCar(cars, routeId, usedCarIds);
+
+      if (!car) {
+        return null;
+      }
+
+      return {
+        id: routeId,
+        position: routePositions[routeId],
+        car: {
+          id: car.id,
+          name: getCarName(car),
+          image: getCarImage(car),
+        },
+      } satisfies Region;
+    })
+    .filter((region): region is Region => Boolean(region));
+}
+
+export default async function HomePage() {
+  const locale = (await getLocale()) === "en" ? "en" : "ru";
+  const t = await getTranslations("CarGallery");
+  const cars = await prisma.car.findMany({
+    include: {
+      images: true,
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+  const routeRegions = buildRouteRegions(cars);
+  const featuredCars = cars.slice(0, 3);
 
   return (
     <main className="overflow-x-hidden bg-[#0B0B0B] text-white">
       <Hero />
       <Philosophy />
-      <TravelPlanner />
+      <TravelPlanner regions={routeRegions} />
 
       <section className="mx-auto w-full max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
         <div className="max-w-2xl">
@@ -56,14 +120,16 @@ export default function HomePage() {
         <div className="mt-10 grid gap-6 md:grid-cols-3">
           {featuredCars.map((car, index) => {
             const localizedCar = {
-              name: car.name,
-              image: car.image,
-              description: t(`cars.${car.key}.description`),
-              price: t(`cars.${car.key}.price`),
+              name: getCarName(car),
+              image: getCarImage(car),
+              description: getLocalizedFieldValue(car.description, locale),
+              price: t("priceFrom", {
+                price: car.priceAMD.toLocaleString("ru-RU"),
+              }),
             } satisfies FeaturedCar;
 
             return (
-              <CarCard key={car.key} car={localizedCar} index={index} />
+              <CarCard key={car.id} car={localizedCar} index={index} />
             );
           })}
         </div>

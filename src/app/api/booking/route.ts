@@ -3,6 +3,10 @@ import { NextResponse } from "next/server";
 import { apiError } from "@/lib/apiError";
 import { sendBookingNotificationEmail } from "@/lib/bookingNotificationEmail";
 import { calculateBookingPrice } from "@/lib/pricing";
+import {
+    getAddonBillableDays,
+    REQUIRED_ADDON_SLUGS,
+} from "@/lib/addonPricing";
 import type { CreateBookingRequestBody } from "@/lib/types";
 
 export async function POST(req: Request) {
@@ -62,6 +66,7 @@ export async function POST(req: Request) {
                 quantity: true,
                 priceAMD: true,
                 seasonalRates: true,
+                durationRates: true,
             },
         });
 
@@ -115,38 +120,52 @@ export async function POST(req: Request) {
                     continue;
                 }
 
-                const days = Number.isFinite(requestedDays)
-                    ? Math.min(Math.max(1, Math.floor(requestedDays)), rentalDays)
-                    : rentalDays;
+                const days = getAddonBillableDays({
+                    slug: "",
+                    requestedDays,
+                    rentalDays,
+                });
 
                 selectedAddonDays.set(id, days);
             }
         }
 
         const selectedAddonIds = [...selectedAddonDays.keys()];
-        const fetchedAddons = selectedAddonIds.length > 0
-            ? await prisma.addon.findMany({
-                where: {
-                    id: { in: selectedAddonIds },
-                    carId,
-                    isAvailable: true,
-                },
-                select: {
-                    id: true,
-                    priceAMD: true,
-                    priceUSD: true,
-                    priceRUB: true,
-                },
-            })
-            : [];
+        const fetchedAddons = await prisma.addon.findMany({
+            where: {
+                carId,
+                isAvailable: true,
+                OR: [
+                    ...(selectedAddonIds.length > 0
+                        ? [{ id: { in: selectedAddonIds } }]
+                        : []),
+                    { slug: { in: [...REQUIRED_ADDON_SLUGS] } },
+                ],
+            },
+            select: {
+                id: true,
+                slug: true,
+                priceAMD: true,
+                priceUSD: true,
+                priceRUB: true,
+            },
+        });
 
         const addonSelectionsCreateInput = fetchedAddons.map((addon) => ({
             addonId: addon.id,
-            days: selectedAddonDays.get(addon.id) ?? rentalDays,
+            days: getAddonBillableDays({
+                slug: addon.slug,
+                requestedDays: selectedAddonDays.get(addon.id) ?? 1,
+                rentalDays,
+            }),
         }));
 
         const addonsTotalPrice = fetchedAddons.reduce((sum, addon) => {
-            const days = selectedAddonDays.get(addon.id) ?? rentalDays;
+            const days = getAddonBillableDays({
+                slug: addon.slug,
+                requestedDays: selectedAddonDays.get(addon.id) ?? 1,
+                rentalDays,
+            });
             return sum + (addon.priceAMD ?? 0) * days;
         }, 0);
 
@@ -156,6 +175,7 @@ export async function POST(req: Request) {
             startDate: parsedStartDate,
             endDate: parsedEndDate,
             seasonalRates: car.seasonalRates ?? [],
+            durationRates: car.durationRates ?? [],
         });
         const totalPrice = priceCalculation.totalPrice + addonsTotalPrice;
 

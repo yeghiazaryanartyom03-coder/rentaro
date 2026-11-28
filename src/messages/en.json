@@ -237,7 +237,8 @@
     "title": "Premium Car Catalog",
     "support": "support",
     "carsCount": "cars",
-    "newModels": "new models",
+    "newModels": "fleet",
+    "curatedFleet": "fleet",
     "searchPlaceholder": "Find Mercedes, BMW, black...",
     "searchSr": "Search car",
     "perDay": "per day",
@@ -297,34 +298,35 @@
     "regions": {
       "yerevan": {
         "name": "Yerevan",
-        "label": "City Drive & Prestige",
-        "recommendation": "BMW M5 Competition is ideal for Yerevan: high-performance power, prestige, and ultimate comfort for city driving."
+        "label": "City Comfort",
+        "recommendation": "{car} fits Yerevan well: easy automatic driving, calm comfort, and the right format for city movement."
       },
       "sevan": {
         "name": "Sevan",
-        "label": "Convertible & Lake Breeze",
-        "recommendation": "Mazda MX-5 Miata was made for the scenic drive to Sevan: a lightweight convertible roadster to enjoy the fresh lake breeze and twisty roads."
+        "label": "Lake Road",
+        "recommendation": "{car} is a practical match for Sevan: efficient on fuel, easy to handle, and comfortable enough for the road out of the city."
       },
       "tatev": {
         "name": "Tatev",
-        "label": "Mountains & Peaks",
-        "recommendation": "Mercedes-AMG G63 is unbeatable for Tatev's mountain serpentines: legendary AWD, high ground clearance, and raw V8 power at altitude."
+        "label": "Long Route",
+        "recommendation": "{car} suits the road to Tatev: a practical sedan with a comfortable cabin and confident highway manners."
       },
       "dilijan": {
         "name": "Dilijan",
         "label": "Forest Roads",
-        "recommendation": "Mustang Mach-E is perfect for Dilijan's winding forest routes: a high-tech, quiet, and responsive electric crossover."
+        "recommendation": "{car} feels natural on the Dilijan route: smooth ride, generous space, and calm performance for winding roads."
       },
       "gyumri": {
         "name": "Gyumri",
-        "label": "Northern Express",
-        "recommendation": "For the long highway up north to Gyumri, nothing matches the Audi RS6 Avant: standard-setting wagon practicality combined with supercar performance."
+        "label": "Northern Route",
+        "recommendation": "{car} is a sensible pick for Gyumri: efficient, comfortable, and easy to use for the highway and city stops."
       }
     }
   },
   "CarGallery": {
     "badge": "Car gallery",
     "title": "Cars for routes you don't want to shorten",
+    "priceFrom": "from {price} AMD / day",
     "cars": {
       "m5": {
         "description": "V8 sports power combined with business-class comfort for Yerevan streets.",
@@ -388,6 +390,9 @@
       "addonsTitle": "Additional Options",
       "addonDays": "days:",
       "perDay": "/day",
+      "oneTime": "one-time",
+      "included": "included",
+      "required": "required",
       "dayUnit": "days",
       "time": "Time"
     },
@@ -444,6 +449,10 @@
       "additionalDriver": {
         "label": "Additional Driver",
         "desc": "Allows an extra person to be legally included in the rental agreement."
+      },
+      "gyumriDelivery": {
+        "label": "Gyumri Delivery",
+        "desc": "Vehicle delivery or return in Gyumri."
       }
     }
   }

@@ -50,6 +50,13 @@ export const CAR_ADDON_OPTIONS = [
     adminLabel: "Дополнительный водитель",
     adminDesc: "Внесение второго водителя в договор аренды.",
   },
+  {
+    slug: "gyumri-delivery",
+    labelKey: "addons.gyumriDelivery.label",
+    descKey: "addons.gyumriDelivery.desc",
+    adminLabel: "Доставка в Гюмри",
+    adminDesc: "Подача или возврат автомобиля в Гюмри.",
+  },
 ] as const;
 
 export const CAR_ADDON_LABELS = Object.fromEntries(
@@ -64,6 +71,7 @@ const CAR_ADDON_SLUG_ALIASES: Record<string, (typeof CAR_ADDON_OPTIONS)[number][
   "детское-автокресло-стандартное": "child-seat",
   "детское-сиденье-бустер": "booster-seat",
   "второй-водитель-в-договоре-аренды": "additional-driver",
+  "доставка-в-гюмри": "gyumri-delivery",
 };
 
 export function getCanonicalCarAddonSlug(slug: string) {
