@@ -34,10 +34,15 @@ npm start
 
 Uploaded images are stored in Cloudinary in production. The application intentionally rejects production uploads when Cloudinary is not configured so files are never written to an ephemeral deployment filesystem.
 
+### Railway
+
+The checked-in `railway.json` configures Railpack, runs Prisma migrations before each deployment, starts the Next.js server, and waits for `/api/health` to confirm both the server and database are available. Do not deploy until all variables from `.env.example` have been added to the Railway service.
+
 ## Checks
 
 ```bash
 npm test
 npm run lint
+npm run typecheck
 npm run build
 ```
