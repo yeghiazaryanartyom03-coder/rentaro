@@ -37,7 +37,9 @@ Uploaded images are stored in Cloudinary in production. The application intentio
 
 ### Railway
 
-The checked-in `railway.json` configures Railpack, runs Prisma migrations before each deployment, starts the Next.js server, and waits for `/api/health` to confirm both the server and database are available. Do not deploy until all variables from `.env.example` have been added to the Railway service.
+Configure Railway to run `npm run deploy:prepare` before each deployment, `npm start` as the start command, and `/api/health` as the health-check path. Do not deploy until all variables from `.env.example` have been added to the Railway service.
+
+Follow [the production deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) before creating the paid Railway service.
 
 ## Checks
 
